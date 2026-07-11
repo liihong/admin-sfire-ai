@@ -251,7 +251,7 @@ export function uploadAvatar(filePath: string): Promise<UploadAvatarResponse> {
       name: 'file', // 后端接收文件的字段名
       header: {
         'Authorization': `Bearer ${token}`,
-        'X-My-Gate-Key': 'Huoyuan2026'
+        'X-My-Gate-Key': (typeof __GATE_KEY__ !== 'undefined' ? __GATE_KEY__ : '')
       },
       success: (res) => {
         uni.hideLoading()

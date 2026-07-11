@@ -351,7 +351,7 @@ class AIService:
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json; charset=utf-8",
             "Accept-Encoding": "gzip, deflate",  # 显式启用压缩
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
             "Content-Length": str(request_body_size),
         }
 
@@ -502,7 +502,7 @@ class AIService:
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
             "Accept-Encoding": "gzip, deflate",  # 显式启用压缩
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
 
         # 规范化 base_url 并构建完整 URL

@@ -3,6 +3,7 @@ Security utilities - JWT and Password hashing
 """
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Any
+from uuid import uuid4
 
 from jose import jwt, JWTError
 import bcrypt
@@ -71,14 +72,16 @@ def create_access_token(
             minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
         )
     
-    to_encode.update({"exp": expire, "type": "access"})
-    
+    to_encode.update({"exp": expire, "type": "access", "jti": str(uuid4())})
+    if "aud" not in to_encode:
+        to_encode["aud"] = "client"
+
     encoded_jwt = jwt.encode(
         to_encode,
         settings.JWT_SECRET_KEY,
         algorithm=settings.JWT_ALGORITHM
     )
-    
+
     return encoded_jwt
 
 
@@ -103,15 +106,17 @@ def create_refresh_token(
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     elif long_lived:
-        # 小程序长期token：100年有效期（用户不删除小程序则永不过期）
-        expire = datetime.now(timezone.utc) + timedelta(days=36500)
+        # 小程序长期token：30天有效期
+        expire = datetime.now(timezone.utc) + timedelta(days=30)
     else:
         expire = datetime.now(timezone.utc) + timedelta(
             days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS
         )
     
-    to_encode.update({"exp": expire, "type": "refresh"})
-    
+    to_encode.update({"exp": expire, "type": "refresh", "jti": str(uuid4())})
+    if "aud" not in to_encode:
+        to_encode["aud"] = "client"
+
     encoded_jwt = jwt.encode(
         to_encode,
         settings.JWT_SECRET_KEY,
@@ -121,21 +126,30 @@ def create_refresh_token(
     return encoded_jwt
 
 
-def decode_token(token: str) -> Optional[dict[str, Any]]:
+def decode_token(token: str, audience: Optional[str] = None) -> Optional[dict[str, Any]]:
     """
     解码 JWT 令牌
-    
+
     Args:
         token: JWT 令牌字符串
-    
+        audience: 预期受众（"admin" 或 "client"），None 则不校验
+
     Returns:
         解码后的数据字典，如果无效则返回 None
     """
     try:
+        # 必须将 audience 传给 jose，否则 token 含 aud 字段时 jose 会直接抛 JWTError
+        options = {}
+        if audience is None:
+            # 不校验 aud（用于限流中间件、游客模式等不需要区分身份的场景）
+            options["verify_aud"] = False
+
         payload = jwt.decode(
             token,
             settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM]
+            algorithms=[settings.JWT_ALGORITHM],
+            audience=audience,
+            options=options,
         )
         return payload
     except JWTError:

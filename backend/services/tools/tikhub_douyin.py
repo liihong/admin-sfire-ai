@@ -19,6 +19,26 @@ TIKHUB_API_BASE = "https://api.tikhub.io"
 _RE_SEC_UID_IN_PATH = re.compile(r"douyin\.com/user/([A-Za-z0-9_-]+)", re.I)
 _RE_SEC_UID_QUERY = re.compile(r"[?&]sec_uid=([A-Za-z0-9_-]+)", re.I)
 
+# 允许跟随重定向的域名白名单
+_DOUYIN_ALLOWED_DOMAINS = frozenset({
+    "www.douyin.com",
+    "v.douyin.com",
+    "iesdouyin.com",
+    "douyin.com",
+})
+
+
+def _is_allowed_douyin_host(url: str) -> bool:
+    """检查 URL host 是否在抖音域名白名单内"""
+    from urllib.parse import urlparse
+    try:
+        host = urlparse(url).hostname or ""
+        return host in _DOUYIN_ALLOWED_DOMAINS or any(
+            host.endswith("." + d) for d in _DOUYIN_ALLOWED_DOMAINS
+        )
+    except Exception:
+        return False
+
 
 def extract_sec_uid_from_url(url: str) -> Optional[str]:
     """从抖音主页/用户页 URL 中提取 sec_uid（短链未展开时返回 None）。"""
@@ -51,6 +71,10 @@ async def resolve_sec_uid_from_profile_url(url: str) -> str:
     sec_uid = extract_sec_uid_from_url(normalized)
     if sec_uid:
         return sec_uid
+
+    # 仅向白名单域名发送请求，防止 SSRF
+    if not _is_allowed_douyin_host(normalized):
+        raise BadRequestException(msg="链接格式不正确，请提供抖音主页链接")
 
     try:
         async with httpx.AsyncClient(

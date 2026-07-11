@@ -35,7 +35,7 @@ async def _admin_scope_tid(db: AsyncSession, admin: AdminUser) -> Optional[int]:
 @router.get("", summary="获取文章列表")
 async def get_articles(
     pageNum: int = Query(1, ge=1, description="页码"),
-    pageSize: int = Query(10, ge=1, le=1000, description="每页数量"),
+    pageSize: int = Query(10, ge=1, le=100, description="每页数量"),
     category: Optional[ArticleCategoryCode] = Query(
         None,
         description="文章类型筛选（sys_dict article_category 的 item_value：01-04）",

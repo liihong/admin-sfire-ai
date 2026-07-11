@@ -46,11 +46,14 @@ class CopywritingLibraryService:
             raise NotFoundException("项目不存在或无权访问")
 
     async def create_entry(self, user_id: int, data: CopywritingEntryCreate) -> CopywritingLibraryEntry:
-        # 1) 校验项目归属
-        await self._ensure_project_owned(user_id=user_id, project_id=data.project_id)
+        # 1) 校验项目归属，并复用项目租户
+        project = await self.project_service.get_project_by_id(data.project_id, user_id=user_id)
+        if not project:
+            raise NotFoundException("项目不存在或无权访问")
 
-        # 2) 创建条目
+        # 2) 创建条目（默认待拍摄；对话页可显式传 draft）
         entry = CopywritingLibraryEntry(
+            tenant_id=project.tenant_id or 1,
             user_id=user_id,
             project_id=data.project_id,
             content=data.content,

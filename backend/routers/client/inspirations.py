@@ -80,7 +80,7 @@ async def create_inspiration(
 @router.get("", response_model=dict)
 async def get_inspiration_list(
     pageNum: int = Query(default=1, ge=1, description="页码"),
-    pageSize: int = Query(default=10, ge=1, le=1000, description="每页数量"),
+    pageSize: int = Query(default=10, ge=1, le=100, description="每页数量"),
     status: Optional[str] = Query(None, description="状态筛选：active/archived/deleted"),
     project_id: Optional[int] = Query(None, description="项目ID筛选"),
     tag: Optional[str] = Query(None, description="标签筛选"),

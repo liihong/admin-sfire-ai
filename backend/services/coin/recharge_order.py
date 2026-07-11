@@ -388,7 +388,7 @@ class RechargeOrderService:
             "message": "支付成功，算力已充值"
         }
     
-    async def query_order_status(self, order_id: str) -> Dict[str, Any]:
+    async def query_order_status(self, order_id: str, user_id: Optional[int] = None) -> Dict[str, Any]:
         """
         查询订单状态
         
@@ -401,16 +401,18 @@ class RechargeOrderService:
         Raises:
             NotFoundException: 订单不存在
         """
+        conditions = [
+            ComputeLog.order_id == order_id,
+            ComputeLog.type == ComputeType.RECHARGE
+        ]
+        if user_id is not None:
+            conditions.append(ComputeLog.user_id == user_id)
+
         result = await self.db.execute(
-            select(ComputeLog).where(
-                and_(
-                    ComputeLog.order_id == order_id,
-                    ComputeLog.type == ComputeType.RECHARGE
-                )
-            )
+            select(ComputeLog).where(and_(*conditions))
         )
         order_log = result.scalar_one_or_none()
-        
+
         if not order_log:
             raise NotFoundException(f"订单 {order_id} 不存在")
         

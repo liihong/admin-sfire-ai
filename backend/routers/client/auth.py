@@ -933,7 +933,7 @@ async def refresh_token(
     """
     try:
         # 1. 解码并验证refresh_token
-        payload = decode_token(request.refreshToken)
+        payload = decode_token(request.refreshToken, audience="client")
         if not payload:
             raise BadRequestException("刷新令牌无效或已过期")
 

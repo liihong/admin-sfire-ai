@@ -87,7 +87,7 @@ function requestInterceptor(config: RequestConfig): RequestConfig {
         const token = authStore.getToken()
         if (token) {
           config.header['Authorization'] = `Bearer ${token}`
-          config.header["X-My-Gate-Key"] = "Huoyuan2026";
+          config.header["X-My-Gate-Key"] = (typeof __GATE_KEY__ !== 'undefined' ? __GATE_KEY__ : '')
         }
       }
     } catch {
@@ -127,12 +127,13 @@ async function handleUnauthorized(originalConfig?: RequestConfig): Promise<boole
     // 立即重置标志，避免重复处理
     isHandling401 = false
 
-    // 延迟跳转，避免在请求回调中直接跳转
-    // setTimeout(() => {
-    //   uni.reLaunch({
-    //     url: '/pages/login/index'
-    //   })
-    // }, 0)
+    // 清除本地 token，避免重定向后死循环
+    uni.removeStorageSync('sfire_ai_token')
+    uni.removeStorageSync('sfire_ai_refresh_token')
+    uni.removeStorageSync('sfire_ai_user_info')
+    setTimeout(() => {
+      uni.reLaunch({ url: '/pages/login/index' })
+    }, 0)
     return false
   }
 
@@ -155,12 +156,13 @@ async function handleUnauthorized(originalConfig?: RequestConfig): Promise<boole
   // 注意：只有在 refresh_token 真正失效时才清除（不是网络错误）
   isHandling401 = false
 
-  // 延迟跳转，避免在请求回调中直接跳转
-  // setTimeout(() => {
-  //   uni.reLaunch({
-  //     url: '/pages/login/index'
-  //   })
-  // }, 0)
+  // 清除本地 token，避免重定向后死循环
+  uni.removeStorageSync('sfire_ai_token')
+  uni.removeStorageSync('sfire_ai_refresh_token')
+  uni.removeStorageSync('sfire_ai_user_info')
+  setTimeout(() => {
+    uni.reLaunch({ url: '/pages/login/index' })
+  }, 0)
 
   return false
 }

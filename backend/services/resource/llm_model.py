@@ -189,10 +189,15 @@ class LLMModelService(BaseService):
             raise BadRequestException(f"刷新余额失败: {str(e)}")
         
         if balance is not None:
-            model.balance = float(balance)
+            if balance == -1.0:
+                # Anthropic 特殊值：API 有效但不提供余额查询
+                model.balance = -1.0
+                model.remark = "Anthropic 不提供余额查询 API，请登录 console.anthropic.com 查看"
+            else:
+                model.balance = float(balance)
             model.balance_updated_at = datetime.now()
             await self.db.flush()
-        
+
         return balance, model.balance_updated_at
     
     async def _get_openai_balance(self, api_key: str) -> Optional[float]:
@@ -223,26 +228,66 @@ class LLMModelService(BaseService):
     
     async def _get_anthropic_balance(self, api_key: str) -> Optional[float]:
         """
-        获取 Anthropic 账户余额
-        
-        注意: Anthropic API 可能不直接提供余额查询接口
-        这里先返回 None，后续根据实际 API 文档完善
+        Anthropic 不提供公开的余额查询 API。
+        尝试发送最小请求验证 key 可用性；返回 None 表示无法获取具体余额。
         """
-        # TODO: 实现 Anthropic 余额查询
-        # Anthropic 可能需要使用其他方式查询余额
-        logger.warning("Anthropic balance query not implemented yet")
-        return None
-    
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(
+                    "https://api.anthropic.com/v1/models",
+                    headers={
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01",
+                    }
+                )
+                if response.status_code == 200:
+                    # API Key 有效，但 Anthropic 不提供余额接口
+                    # 返回特殊值 -1 表示"有效但无法查询余额"
+                    return -1.0
+                elif response.status_code == 401:
+                    logger.warning("Anthropic API Key 无效或已过期")
+                    return None
+                else:
+                    logger.warning(f"Anthropic API 返回状态码: {response.status_code}")
+                    return None
+        except Exception as e:
+            logger.error(f"验证 Anthropic API Key 失败: {e}")
+            return None
+
     async def _get_deepseek_balance(self, api_key: str) -> Optional[float]:
         """
-        获取 DeepSeek 账户余额
-        
-        注意: DeepSeek API 可能需要特定的余额查询接口
-        这里先返回 None，后续根据实际 API 文档完善
+        查询 DeepSeek 账户余额。
+        接口文档: https://platform.deepseek.com/api-docs/zh-cn/#查询余额
         """
-        # TODO: 实现 DeepSeek 余额查询
-        logger.warning("DeepSeek balance query not implemented yet")
-        return None
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(
+                    "https://api.deepseek.com/user/balance",
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Accept": "application/json",
+                    }
+                )
+                if response.status_code == 200:
+                    data = response.json()
+                    balance_info = data.get("balance_infos", [])
+                    if balance_info:
+                        # 取第一个余额项（通常为 CNY）
+                        total = sum(
+                            float(item.get("total_balance", 0))
+                            for item in balance_info
+                        )
+                        return total
+                    return 0.0
+                elif response.status_code == 401:
+                    logger.warning("DeepSeek API Key 无效或已过期")
+                    return None
+                else:
+                    logger.warning(f"DeepSeek 余额查询返回: {response.status_code} - {response.text}")
+                    return None
+        except Exception as e:
+            logger.error(f"查询 DeepSeek 余额失败: {e}")
+            return None
     
     async def update_token_usage(self, model_id: str, tokens_used: int) -> None:
         """

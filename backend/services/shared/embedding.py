@@ -91,6 +91,7 @@ class EmbeddingService:
             headers = {
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",
+                "X-My-Gate-Key": settings.GATEWAY_KEY,
             }
             
             # 请求体
@@ -158,7 +159,7 @@ class EmbeddingService:
             headers = {
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",
-                "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+                "X-My-Gate-Key": settings.GATEWAY_KEY,
             }
             
             payload = {

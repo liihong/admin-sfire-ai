@@ -39,7 +39,7 @@ async def tenant_options(
 @router.get("", summary="租户列表（分页）")
 async def list_tenants(
     pageNum: int = Query(1, ge=1),
-    pageSize: int = Query(10, ge=1, le=1000),
+    pageSize: int = Query(10, ge=1, le=100),
     code: Optional[str] = Query(None),
     name: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),

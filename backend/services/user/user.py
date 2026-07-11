@@ -57,7 +57,7 @@ class UserService(BaseService):
         return user
     
     
-    def _format_response(self, user: User, *, tenant_name: Optional[str] = None) -> dict:
+    def _format_response(self, user: User, *, tenant_name: Optional[str] = None, stats: Optional[Dict[str, Any]] = None) -> dict:
         """格式化用户响应数据"""
         level_code = user.level_code or "normal"
         level_name = user.user_level.name if user.user_level else None
@@ -75,17 +75,60 @@ class UserService(BaseService):
             "computePower": {
                 "balance": float(user.balance),
                 "frozen": float(user.frozen_balance),
-                "totalConsumed": 0,  # TODO: 从 compute_logs 统计
-                "totalRecharged": 0,  # TODO: 从 compute_logs 统计
-                "lastRechargeTime": None,
+                "totalConsumed": float(stats.get("totalConsumed", 0)) if stats else 0,
+                "totalRecharged": float(stats.get("totalRecharged", 0)) if stats else 0,
+                "lastRechargeTime": stats.get("lastRechargeTime") if stats else None,
             },
             "role": "admin" if level_code in ["svip", "max"] else "user",
-            "inviteCode": None,  # TODO: 生成邀请码逻辑
+            "inviteCode": stats.get("inviteCode") if stats else None,
             "inviterId": str(user.parent_id) if user.parent_id else None,
             "inviterName": user.parent.username if user.parent else None,
             "createTime": user.created_at.isoformat() if user.created_at else None,
             "lastLoginTime": user.updated_at.isoformat() if user.updated_at else None,
             "status": 1 if user.is_active else 0,
+        }
+
+    async def get_user_stats(self, user_id: int) -> Dict[str, Any]:
+        """计算用户算力统计数据"""
+        from sqlalchemy import func as sqlfunc
+
+        # 总消耗（取 consume 类型的绝对值之和）
+        consumed_result = await self.db.execute(
+            select(sqlfunc.sum(sqlfunc.abs(ComputeLog.amount))).where(
+                ComputeLog.user_id == user_id,
+                ComputeLog.type == ComputeType.CONSUME
+            )
+        )
+        total_consumed = consumed_result.scalar() or 0
+
+        # 总充值
+        recharged_result = await self.db.execute(
+            select(sqlfunc.sum(ComputeLog.amount)).where(
+                ComputeLog.user_id == user_id,
+                ComputeLog.type == ComputeType.RECHARGE
+            )
+        )
+        total_recharged = recharged_result.scalar() or 0
+
+        # 最后充值时间
+        last_recharge_result = await self.db.execute(
+            select(ComputeLog.created_at).where(
+                ComputeLog.user_id == user_id,
+                ComputeLog.type == ComputeType.RECHARGE
+            ).order_by(ComputeLog.created_at.desc()).limit(1)
+        )
+        last_recharge_time = last_recharge_result.scalar()
+
+        # 生成邀请码（基于用户 ID 的确定性编码）
+        import base64
+        raw = str(user_id).encode()
+        invite_code = base64.b32encode(raw).decode().rstrip("=").upper()[:8]
+
+        return {
+            "totalConsumed": float(total_consumed),
+            "totalRecharged": float(total_recharged),
+            "lastRechargeTime": last_recharge_time.isoformat() if last_recharge_time else None,
+            "inviteCode": invite_code,
         }
     
     async def get_users(
@@ -173,8 +216,9 @@ class UserService(BaseService):
         if user.tenant_id is not None:
             nm = await tenant_names_by_ids(self.db, {user.tenant_id})
             tn = nm.get(user.tenant_id)
-        return self._format_response(user, tenant_name=tn)
-    
+        stats = await self.get_user_stats(user.id)
+        return self._format_response(user, tenant_name=tn, stats=stats)
+
     async def create_user(self, user_data: UserCreate, *, scoped_tenant_id: Optional[int] = None) -> dict:
         """
         创建用户

@@ -170,7 +170,7 @@ export function chatStream(
     const header: Record<string, string> = {
       'Content-Type': 'application/json',
       'Accept': 'text/event-stream',
-      'X-My-Gate-Key': 'Huoyuan2026'
+      'X-My-Gate-Key': (typeof __GATE_KEY__ !== 'undefined' ? __GATE_KEY__ : '')
     }
     if (token) {
       header['Authorization'] = `Bearer ${token}`

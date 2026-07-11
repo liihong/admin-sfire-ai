@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # 如果在模块级别导入 get_db，会形成循环依赖
 from core.security import decode_token
 from core.constants import admin_has_platform_privilege
+from core.token_blacklist import is_blacklisted
 from utils.exceptions import UnauthorizedException, ForbiddenException
 from models.admin_user import AdminUser
 from models.role import Role
@@ -54,20 +55,25 @@ async def get_current_user(
         raise UnauthorizedException(msg="无效的认证格式")
     
     # 解码 token
-    payload = decode_token(token)
+    payload = decode_token(token, audience="admin")
     if not payload:
         raise UnauthorizedException(msg="令牌无效或已过期")
+
+    # 检查 token 是否已被吊销
+    jti = payload.get("jti")
+    if jti and await is_blacklisted(jti):
+        raise UnauthorizedException(msg="令牌已失效，请重新登录")
 
     # 验证 token 类型（必须是 access_token，不能是 refresh_token）
     token_type = payload.get("type")
     if token_type != "access":
         raise UnauthorizedException(msg="令牌类型错误，请使用访问令牌")
-    
+
     # 获取用户ID
     user_id = payload.get("sub")
     if not user_id:
         raise UnauthorizedException(msg="令牌数据无效")
-    
+
     # 从数据库获取管理员用户
     result = await db.execute(
         select(AdminUser).where(
@@ -145,9 +151,14 @@ async def get_current_miniprogram_user(
         raise UnauthorizedException(msg="无效的认证格式")
 
     # 解码 token
-    payload = decode_token(token)
+    payload = decode_token(token, audience="client")
     if not payload:
         raise UnauthorizedException(msg="令牌无效或已过期")
+
+    # 检查 token 是否已被吊销
+    jti = payload.get("jti")
+    if jti and await is_blacklisted(jti):
+        raise UnauthorizedException(msg="令牌已失效，请重新登录")
 
     # 验证 token 类型（必须是 access_token，不能是 refresh_token）
     token_type = payload.get("type")

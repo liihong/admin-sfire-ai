@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
     define: {
       // 注入全局 API 地址常量
       __API_BASE_URL__: JSON.stringify(isDev ? DEV_API_URL : PROD_API_URL),
+      // 注入网关密钥（从环境变量读取，避免硬编码）
+      __GATE_KEY__: JSON.stringify(process.env.GATE_KEY || ''),
     },
     css: {
       preprocessorOptions: {

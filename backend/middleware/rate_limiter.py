@@ -27,6 +27,10 @@ RATE_LIMIT_WINDOW = 60      # 时间窗口（秒）: 1 分钟
 RATE_LIMIT_MAX_CALLS = 60   # 最大调用次数: 60 次/分钟
 ABNORMAL_RECORD_LIMIT = 100  # 最多保留的异常记录数
 
+LOGIN_RATE_LIMIT_WINDOW = 900   # 15 分钟窗口
+LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 10  # 最多 10 次
+LOGIN_RATE_LIMIT_PREFIX = "login_limit:"
+
 
 class RateLimiter:
     """
@@ -235,8 +239,6 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         "/redoc",
         "/openapi.json",
         "/health",
-        "/api/v1/auth/login",
-        "/api/v1/auth/refresh",
         "/api/v1/dashboard/stats",
         "/api/v1/dashboard/overview",
         "/api/v1/dashboard/api-monitoring",
@@ -258,6 +260,21 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if path in self.EXCLUDED_PATHS or not path.startswith("/api/"):
             return await call_next(request)
+
+        # 对登录接口做 IP 级限流（防暴力破解）
+        LOGIN_PATHS = {"/api/v1/admin/auth/login", "/api/v1/client/auth/login"}
+        if path in LOGIN_PATHS:
+            ip = self._get_client_ip(request)
+            if ip and await self._check_login_rate_limit(ip):
+                return Response(
+                    content=json.dumps({
+                        "code": 429,
+                        "data": None,
+                        "msg": "登录尝试过于频繁，请15分钟后再试"
+                    }, ensure_ascii=False),
+                    status_code=429,
+                    media_type="application/json",
+                )
 
         # 尝试从请求中获取用户 ID
         user_id = await self._extract_user_id(request)
@@ -325,28 +342,41 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
     def _get_client_ip(self, request: Request) -> str:
         """
         获取客户端 IP 地址
-        
+
         Args:
             request: HTTP 请求
-        
+
         Returns:
             str: 客户端 IP 地址
         """
-        # 尝试从 X-Forwarded-For 获取（反向代理情况）
+        # 优先信任 X-Real-IP（由 nginx 设置，不可伪造）
+        real_ip = request.headers.get("X-Real-IP")
+        if real_ip:
+            return real_ip.strip()
+
+        # 其次 X-Forwarded-For 第一个 IP
         forwarded_for = request.headers.get("X-Forwarded-For")
         if forwarded_for:
             return forwarded_for.split(",")[0].strip()
-        
-        # 尝试从 X-Real-IP 获取
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-        
-        # 直接获取客户端地址
+
         if request.client:
             return request.client.host
-        
+
         return ""
+
+    async def _check_login_rate_limit(self, ip: str) -> bool:
+        """IP 级登录限流，返回 True 表示超过限制"""
+        if not redis_client:
+            return False
+        try:
+            key = f"{LOGIN_RATE_LIMIT_PREFIX}{ip}"
+            count = await redis_client.incr(key)
+            if count == 1:
+                await redis_client.expire(key, LOGIN_RATE_LIMIT_WINDOW)
+            return count > LOGIN_RATE_LIMIT_MAX_ATTEMPTS
+        except Exception as e:
+            logger.error(f"登录限流检查失败: {e}")
+            return False
 
 
 

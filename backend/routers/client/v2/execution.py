@@ -9,7 +9,8 @@ from sqlalchemy import select
 from loguru import logger
 import json
 
-from core.deps import _get_db
+from core.deps import _get_db, get_current_miniprogram_user
+from models.user import User
 from schemas.v2.agent import (
     AgentExecuteRequest,
     AgentExecuteResponse,
@@ -30,6 +31,7 @@ router = APIRouter(prefix="/execution", tags=["Agent执行（v2）"])
 async def execute_agent(
     agent_id: int,
     request_data: AgentExecuteRequest,
+    current_user: User = Depends(get_current_miniprogram_user),
     db: AsyncSession = Depends(_get_db),
 ):
     """
@@ -54,7 +56,7 @@ async def execute_agent(
         try:
             async for chunk in execution_service.execute_agent(
                 agent_id=agent_id,
-                user_id=request_data.user_id,
+                user_id=current_user.id,
                 project_id=request_data.project_id,
                 input_text=request_data.input_text,
                 enable_persona=request_data.enable_persona
@@ -81,7 +83,7 @@ async def execute_agent(
 @router.get("/projects/{project_id}/persona")
 async def get_project_persona(
     project_id: int,
-    user_id: int,
+    current_user: User = Depends(get_current_miniprogram_user),
     db: AsyncSession = Depends(_get_db),
 ):
     """
@@ -92,7 +94,7 @@ async def get_project_persona(
     result = await db.execute(
         select(Project).filter(
             Project.id == project_id,
-            Project.user_id == user_id,
+            Project.user_id == current_user.id,
             Project.is_deleted == False,
         )
     )
@@ -112,10 +114,10 @@ async def get_project_persona(
 @router.post("/build-prompt")
 async def build_execution_prompt(
     agent_id: int,
-    user_id: int,
     project_id: int,
     input_text: str,
     enable_persona: bool = True,
+    current_user: User = Depends(get_current_miniprogram_user),
     db: AsyncSession = Depends(_get_db),
 ):
     """
@@ -139,12 +141,12 @@ async def build_execution_prompt(
         result = await db.execute(
             select(Project).filter(
                 Project.id == project_id,
-                Project.user_id == user_id,
+                Project.user_id == current_user.id,
                 Project.is_deleted == False,
             )
         )
         project = result.scalar_one_or_none()
-        
+
         if project and project.persona_settings:
             # 仅使用 persona_settings 构建人设提示，不使用 master_prompt
             persona_prompt = PromptBuilder.extract_persona_prompt(

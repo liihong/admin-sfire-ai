@@ -35,7 +35,7 @@ async def sort_tool_packages(
 @router.get("", summary="工具包分页列表")
 async def list_tool_packages(
     pageNum: int = Query(1, ge=1),
-    pageSize: int = Query(10, ge=1, le=1000),
+    pageSize: int = Query(10, ge=1, le=100),
     status: Optional[int] = Query(None, ge=0, le=1),
     keyword: Optional[str] = Query(None),
     _: AdminUser = Depends(get_current_user),

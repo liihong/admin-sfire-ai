@@ -20,8 +20,8 @@ const config = {
   baseURL: import.meta.env.VITE_API_URL as string,
   // 设置超时时间
   timeout: ResultEnum.TIMEOUT as number,
-  // 跨域时候允许携带凭证
-  withCredentials: true
+  // 跨域时候允许携带凭证（已关闭，避免 CORS 凭证泄露风险）
+  // withCredentials: true
 };
 
 const axiosCanceler = new AxiosCanceler();
@@ -124,7 +124,7 @@ class RequestHttp {
         // 设置 Authorization header（Bearer Token）
         if (token && config.headers) {
           config.headers.Authorization = `Bearer ${token}`;
-          config.headers["X-My-Gate-Key"] = "Huoyuan2026";
+          config.headers["X-My-Gate-Key"] = import.meta.env.VITE_GATE_KEY || ""
         }
         return config;
       },

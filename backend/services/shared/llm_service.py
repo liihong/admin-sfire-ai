@@ -3,7 +3,7 @@ LLM Service Module - Factory Pattern Implementation
 
 This module provides a unified interface for different LLM providers:
 - DeepSeek (OpenAI compatible format)
-- Claude (Anthropic API)
+- Anthropic Claude (Anthropic API)
 - Doubao (Volcengine/火山引擎 API)
 - Google (Gemini, OpenAI compatible format)
 """
@@ -175,13 +175,19 @@ class DeepSeekLLM(BaseLLM):
         super().__init__(api_key)
         self.base_url = base_url or self.DEFAULT_BASE_URL
         self.model = model or self.DEFAULT_MODEL
-    
+        if base_url:  # 仅对非默认 URL 校验（避免校验默认 api.deepseek.com 等）
+            from core.url_validator import validate_external_url
+            try:
+                validate_external_url(base_url)
+            except ValueError as e:
+                raise ValueError(f"LLM base_url 不合法: {e}") from e
+
     async def generate_text(self, prompt: str, **kwargs) -> str:
         """Generate text using DeepSeek API (OpenAI compatible format)."""
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
         
         payload = {
@@ -218,9 +224,9 @@ class DeepSeekLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
-        
+
         payload = {
             "model": kwargs.get("model", self.model),
             "messages": [
@@ -299,7 +305,13 @@ class ClaudeLLM(BaseLLM):
         self.base_url = base_url or self.DEFAULT_BASE_URL
         self.model = model or self.DEFAULT_MODEL
         self.use_openai_format = False
-    
+        if base_url:  # 仅对非默认 URL 校验（避免校验默认 api.anthropic.com 等）
+            from core.url_validator import validate_external_url
+            try:
+                validate_external_url(base_url)
+            except ValueError as e:
+                raise ValueError(f"LLM base_url 不合法: {e}") from e
+
     async def generate_text(self, prompt: str, **kwargs) -> str:
         """Generate text using Claude API."""
         is_official_api = "api.anthropic.com" in self.base_url
@@ -308,7 +320,7 @@ class ClaudeLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
 
         if is_official_api and not use_openai_format:
@@ -316,7 +328,7 @@ class ClaudeLLM(BaseLLM):
                 "x-api-key": self.api_key,
                 "anthropic-version": self.API_VERSION,
                 "Content-Type": "application/json",
-                "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+                "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
             }
 
         base_url = self.base_url.rstrip("/")
@@ -400,7 +412,7 @@ class ClaudeLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
 
         if is_official_api and not use_openai_format:
@@ -408,7 +420,7 @@ class ClaudeLLM(BaseLLM):
                 "x-api-key": self.api_key,
                 "anthropic-version": self.API_VERSION,
                 "Content-Type": "application/json",
-                "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+                "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
             }
 
         if use_openai_format:
@@ -540,7 +552,7 @@ class DoubaoLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
         
         payload = {
@@ -591,7 +603,7 @@ class DoubaoLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",  # 网关认证密钥
+            "X-My-Gate-Key": settings.GATEWAY_KEY,  # 网关认证密钥
         }
         
         payload = {
@@ -688,7 +700,7 @@ class GoogleLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",
+            "X-My-Gate-Key": settings.GATEWAY_KEY,
         }
         resolved_model = normalize_model_id_for_google_gemini_api(
             kwargs.get("model", self.model),
@@ -728,7 +740,7 @@ class GoogleLLM(BaseLLM):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "X-My-Gate-Key": "Huoyuan2026",
+            "X-My-Gate-Key": settings.GATEWAY_KEY,
         }
         resolved_model = normalize_model_id_for_google_gemini_api(
             kwargs.get("model", self.model),
@@ -775,11 +787,16 @@ class LLMFactory:
     """
     Factory class for creating LLM instances.
     """
-    
+
+    # 历史别名：claude 曾作为 provider 写入数据库或配置，统一归并到 anthropic
+    _PROVIDER_ALIASES: Dict[str, str] = {
+        "claude": "anthropic",
+    }
+
     _registry: Dict[str, type] = {
         "deepseek": DeepSeekLLM,
         "doubao": DoubaoLLM,
-        "claude": ClaudeLLM,
+        "anthropic": ClaudeLLM,
         "google": GoogleLLM,
     }
     
@@ -787,7 +804,8 @@ class LLMFactory:
     def create(cls, model_type: str, **kwargs) -> BaseLLM:
         """Create an LLM instance based on the model type."""
         model_type = model_type.lower().strip()
-        
+        model_type = cls._PROVIDER_ALIASES.get(model_type, model_type)
+
         if model_type not in cls._registry:
             supported = ", ".join(cls._registry.keys())
             raise ValueError(

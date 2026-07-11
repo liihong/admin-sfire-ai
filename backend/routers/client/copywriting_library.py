@@ -43,7 +43,7 @@ async def create_entry(
 @router.get("", summary="获取文案库列表")
 async def list_entries(
     pageNum: int = Query(default=1, ge=1, description="页码"),
-    pageSize: int = Query(default=10, ge=1, le=1000, description="每页数量"),
+    pageSize: int = Query(default=10, ge=1, le=100, description="每页数量"),
     project_id: int = Query(..., description="项目ID（必填）"),
     status: str | None = Query(default=None, description="状态筛选：draft/todo/published/archived"),
     tag: str | None = Query(default=None, description="标签筛选（单个标签）"),

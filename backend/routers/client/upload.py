@@ -2,6 +2,7 @@
 Client Upload Endpoints
 C端文件上传相关接口（小程序 & PC官网）
 """
+import re
 from fastapi import APIRouter, UploadFile, File, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +22,49 @@ MAX_FILE_SIZE = 2 * 1024 * 1024
 # 头像文件大小限制 (1MB)
 MAX_AVATAR_SIZE = 1 * 1024 * 1024
 
+# 魔数校验表：前缀字节 → 对应的 MIME 类型集合
+_MAGIC_SIGNATURES: list[tuple[bytes, set[str]]] = [
+    (b"\xff\xd8\xff", {"image/jpeg"}),
+    (b"\x89PNG\r\n\x1a\n", {"image/png"}),
+    (b"GIF87a", {"image/gif"}),
+    (b"GIF89a", {"image/gif"}),
+    # WebP: "RIFF" + 4字节长度 + "WEBP"
+]
+
+_SAFE_FILENAME_RE = re.compile(r"[^a-zA-Z0-9._\-]")
+
+
+def _check_magic_bytes(content: bytes, declared_content_type: str) -> None:
+    """
+    校验文件魔数是否与声明的 Content-Type 一致。
+    WebP 单独处理（RIFF....WEBP）。
+    """
+    if not content:
+        raise BadRequestException(msg="文件内容为空")
+
+    # WebP 特殊处理
+    if declared_content_type == "image/webp":
+        if not (content[:4] == b"RIFF" and content[8:12] == b"WEBP"):
+            raise BadRequestException(msg="文件内容与声明格式不符（非合法 WEBP）")
+        return
+
+    for magic, valid_types in _MAGIC_SIGNATURES:
+        if content[:len(magic)] == magic:
+            if declared_content_type not in valid_types:
+                raise BadRequestException(msg="文件内容与声明格式不符")
+            return
+
+    raise BadRequestException(msg="不支持的文件格式，仅支持 JPG、PNG、GIF、WEBP")
+
+
+def _sanitize_filename(filename: str) -> str:
+    """净化文件名：去除路径穿越、特殊字符，限制长度"""
+    import os
+    name = os.path.basename(filename or "upload")
+    name = _SAFE_FILENAME_RE.sub("_", name)
+    name = name[:128] if len(name) > 128 else name
+    return name or "upload"
+
 
 @router.post("/image", summary="上传图片")
 async def upload_image(
@@ -36,27 +80,28 @@ async def upload_image(
     - 需要用户登录
     - 使用 OSS 服务存储（支持本地存储、阿里云 OSS、腾讯云 COS、七牛云等）
     """
-    # 检查文件类型
+    # 校验声明的文件类型
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise BadRequestException(msg="不支持的文件格式，仅支持 JPG、PNG、GIF、WEBP")
 
-    # 读取文件内容检查大小
+    # 读取文件内容
     content = await file.read()
-    file_size = len(content)
 
-    if file_size > MAX_FILE_SIZE:
+    if len(content) > MAX_FILE_SIZE:
         raise BadRequestException(msg="文件大小不能超过 2MB")
 
-    # 使用 OSS 服务上传文件
+    # 魔数校验（防止伪造 Content-Type 上传恶意文件）
+    _check_magic_bytes(content, file.content_type)
+
+    safe_filename = _sanitize_filename(file.filename or "image.jpg")
+
     try:
         result = await oss_service.upload_file(
             file_content=content,
-            filename=file.filename or "image.jpg",
-            folder="images",  # 图片存储文件夹
+            filename=safe_filename,
+            folder="images",
             content_type=file.content_type
         )
-        
-        # 返回统一格式的响应
         return success(
             data={
                 "url": result["url"],
@@ -69,10 +114,8 @@ async def upload_image(
             msg="上传成功"
         )
     except (BadRequestException, ServerErrorException):
-        # 重新抛出已知异常
         raise
     except Exception as e:
-        # 捕获其他未知异常
         raise ServerErrorException(msg=f"文件上传失败: {str(e)}")
 
 
@@ -91,29 +134,25 @@ async def upload_avatar(
     - 强制使用本地存储（不使用OSS）
     - 上传成功后返回头像 URL，可用于更新用户信息
     """
-    # 检查文件类型
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise BadRequestException(msg="不支持的文件格式，仅支持 JPG、PNG、GIF、WEBP")
 
-    # 读取文件内容检查大小
     content = await file.read()
-    file_size = len(content)
 
-    if file_size > MAX_AVATAR_SIZE:
+    if len(content) > MAX_AVATAR_SIZE:
         raise BadRequestException(msg="头像文件大小不能超过 1MB")
 
-    # 使用本地存储上传头像文件（强制使用本地存储，不使用OSS）
+    # 魔数校验
+    _check_magic_bytes(content, file.content_type)
+
+    safe_filename = _sanitize_filename(file.filename or f"avatar_{current_user.id}.jpg")
+
     try:
-        # 生成包含用户ID的文件名（用于标识）
-        filename = file.filename or f"avatar_{current_user.id}.jpg"
-        
         result = await oss_service.upload_avatar_to_local(
             file_content=content,
-            filename=filename,
+            filename=safe_filename,
             content_type=file.content_type
         )
-        
-        # 返回统一格式的响应
         return success(
             data={
                 "url": result["url"],
@@ -126,9 +165,6 @@ async def upload_avatar(
             msg="头像上传成功"
         )
     except (BadRequestException, ServerErrorException):
-        # 重新抛出已知异常
         raise
     except Exception as e:
-        # 捕获其他未知异常
         raise ServerErrorException(msg=f"头像上传失败: {str(e)}")
-

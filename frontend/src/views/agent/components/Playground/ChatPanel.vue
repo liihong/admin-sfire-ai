@@ -128,7 +128,10 @@
     html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
   
     // 链接
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) => {
+      const safeUrl = /^https?:\/\//i.test(url) ? url : '#'
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${text}</a>`
+    })
   
     // 换行
     html = html.replace(/\n/g, "<br>");

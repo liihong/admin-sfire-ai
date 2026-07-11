@@ -131,6 +131,9 @@ class Settings(BaseSettings):
     OSS_REGION: str = ""  # OSS区域（腾讯云COS使用，如: ap-guangzhou）
     OSS_DOMAIN: str = ""  # OSS自定义域名（可选，用于文件访问URL，如: https://cdn.example.com）
 
+    # 网关认证密钥（Nginx X-My-Gate-Key 验证）
+    GATEWAY_KEY: str = ""
+
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -254,8 +257,20 @@ def create_settings():
         else:
             logger.warning("⚠️ Redis配置未完整加载")
         
+        # 生产环境强制校验关键密钥
+        if settings.APP_ENV not in ("development", "dev", "test"):
+            _weak_defaults = {
+                "JWT_SECRET_KEY": "your-jwt-secret-key",
+                "SECRET_KEY": "your-super-secret-key-change-in-production",
+            }
+            for key, default_val in _weak_defaults.items():
+                if getattr(settings, key) == default_val:
+                    raise RuntimeError(
+                        f"[安全错误] {key} 仍为默认值，生产环境必须在 .env 中配置强密钥"
+                    )
+
         return settings
-        
+
     except Exception as e:
         error_msg = str(e)
         logger.error(f"❌ 加载 .env 文件时出现错误: {error_msg}")

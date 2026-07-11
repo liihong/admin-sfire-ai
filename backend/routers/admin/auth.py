@@ -2,6 +2,7 @@
 Authentication Endpoints
 认证相关接口
 """
+from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,7 @@ from services.system import MenuService
 from services.system.role import RoleService
 from utils.response import success, ResponseMsg
 from core.security import decode_token, create_access_token, create_refresh_token
+from core.token_blacklist import add_to_blacklist
 from core.config import settings
 from utils.exceptions import BadRequestException
 
@@ -50,12 +52,22 @@ async def login(
 
 
 @router.post("/logout", summary="用户退出")
-async def logout():
+async def logout(
+    authorization: Optional[str] = Header(None),
+):
     """
-    用户退出
-    
-    前端清除本地 token 即可
+    用户退出 — 将当前 access token 加入黑名单
     """
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:]
+        payload = decode_token(token, audience="admin")
+        if payload:
+            jti = payload.get("jti")
+            exp = payload.get("exp")
+            if jti and exp:
+                remaining = int(exp) - int(datetime.now(timezone.utc).timestamp())
+                if remaining > 0:
+                    await add_to_blacklist(jti, remaining)
     return success(msg=ResponseMsg.LOGOUT_SUCCESS)
 
 
@@ -106,6 +118,7 @@ async def admin_profile(
 @router.get("/buttons", summary="获取按钮权限")
 async def get_auth_buttons(
     db: AsyncSession = Depends(get_db),
+    current_user: AdminUser = Depends(get_current_user),
 ):
     """
     获取按钮权限列表
@@ -175,7 +188,7 @@ async def refresh_token(
 
     try:
         # 1. 解码并验证refresh_token
-        payload = decode_token(request.refresh_token)
+        payload = decode_token(request.refresh_token, audience="admin")
         if not payload:
             raise BadRequestException("刷新令牌无效或已过期")
 
@@ -205,8 +218,8 @@ async def refresh_token(
             raise BadRequestException("用户已被封禁")
 
         # 5. 生成新的access_token和refresh_token（Admin 使用 8 小时有效期）
-        new_access_token = create_access_token(data={"sub": str(user.id)}, admin_long_session=True)
-        new_refresh_token = create_refresh_token(data={"sub": str(user.id)})
+        new_access_token = create_access_token(data={"sub": str(user.id), "aud": "admin"}, admin_long_session=True)
+        new_refresh_token = create_refresh_token(data={"sub": str(user.id), "aud": "admin"})
 
         logger.info(f"Admin token refreshed successfully for user: {user.id}")
 

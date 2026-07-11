@@ -64,7 +64,7 @@ async def get_balance(
 @router.get("/coin/transactions", summary="查询算力流水")
 async def get_transactions(
     pageNum: int = Query(default=1, ge=1, description="页码"),
-    pageSize: int = Query(default=10, ge=1, le=1000, description="每页数量"),
+    pageSize: int = Query(default=10, ge=1, le=50, description="每页数量"),
     log_type: Optional[str] = Query(default=None, description="流水类型"),
     current_user: User = Depends(get_current_miniprogram_user),
     db: AsyncSession = Depends(get_db)
@@ -107,6 +107,7 @@ async def get_transactions(
 @router.post("/coin/calculate", summary="计算算力消耗")
 async def calculate_cost(
     request: CoinCostRequest,
+    current_user: User = Depends(get_current_miniprogram_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -160,6 +161,7 @@ async def calculate_cost(
 @router.post("/coin/estimate", summary="估算算力消耗")
 async def estimate_cost(
     request: CoinEstimateRequest,
+    current_user: User = Depends(get_current_miniprogram_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -642,7 +644,7 @@ async def query_order_status(
     """
     try:
         order_service = RechargeOrderService(db)
-        order_status = await order_service.query_order_status(order_id)
+        order_status = await order_service.query_order_status(order_id, user_id=current_user.id)
         
         return success(data=order_status, msg="查询成功")
     except Exception as e:
