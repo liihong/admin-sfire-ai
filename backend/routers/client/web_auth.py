@@ -20,6 +20,7 @@ from db.redis import RedisCache
 from core.security import create_access_token, create_refresh_token, verify_password
 from core.config import settings
 from models.user import User
+from services.user import UserService
 from services.tenant_resolver import resolve_wechat_miniprogram_credentials
 from utils.response import success
 from utils.exceptions import BadRequestException, ServerErrorException
@@ -99,7 +100,7 @@ async def account_login(
         user = await user_service.get_user_by_phone(request.phone)
 
         if not user:
-            raise BadRequestException("手机号或密码错误")
+            raise BadRequestException("账号或密码错误")
 
         # 2. 检查用户是否激活
         if not user.is_active:
@@ -111,7 +112,7 @@ async def account_login(
 
         # 将前端传来的MD5密码与数据库中的bcrypt哈希进行验证
         if not verify_password(request.password, user.password_hash):
-            raise BadRequestException("手机号或密码错误")
+            raise BadRequestException("账号或密码错误")
 
         # 4. 检查会员是否过期
         if user.vip_expire_date:
@@ -172,8 +173,9 @@ async def account_login(
     except (BadRequestException, ServerErrorException):
         raise
     except Exception as e:
+        # 记录详细异常，对外只返回友好提示，避免泄露内部错误信息
         logger.error(f"账号登录失败: {str(e)}", exc_info=True)
-        raise ServerErrorException(f"登录失败: {str(e)}")
+        raise ServerErrorException("账号或密码错误")
 
 
 @router.post("/qrcode/generate")
