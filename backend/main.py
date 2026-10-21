@@ -14,6 +14,7 @@ from utils.exceptions import register_exception_handlers
 from db.session import init_db, close_db
 from db.redis import init_redis, close_redis
 from middleware.rate_limiter import RateLimiterMiddleware
+from middleware.probe_drop import DropLocalProbeMiddleware
 from loguru import logger
 
 
@@ -154,6 +155,9 @@ def create_app() -> FastAPI:
 
     # 注册 API 限流中间件
     app.add_middleware(RateLimiterMiddleware)
+
+    # 最先丢弃 C-Lodop 等本机探活，避免进入限流、路由和异常日志
+    app.add_middleware(DropLocalProbeMiddleware)
 
     # 注册全局异常处理器
     register_exception_handlers(app)

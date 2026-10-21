@@ -18,7 +18,6 @@ from loguru import logger
 import json
 
 from db import get_db
-from db.redis import RedisCache
 from models.user import User
 from core.security import create_access_token, create_refresh_token, decode_token
 from core.config import settings
@@ -27,6 +26,11 @@ from services.user import UserService
 from services.tenant_resolver import resolve_wechat_miniprogram_credentials
 from utils.response import success
 from utils.exceptions import BadRequestException, ServerErrorException
+from utils.qrcode_scene_store import (
+    QRCODE_SCENE_TTL_SECONDS,
+    get_scene_data,
+    set_scene_data,
+)
 
 router = APIRouter()
 
@@ -37,7 +41,7 @@ class LoginRequest(BaseModel):
     """微信小程序登录请求"""
     code: str = Field(..., description="微信登录 code，从 uni.login() 获取")
     phone_code: Optional[str] = Field(default=None, description="手机号授权 code，从 getPhoneNumber 获取")
-    scene: Optional[str] = Field(default=None, description="扫码场景值，提供时表示PC扫码登录，需同时提供phone_code，登录结果存入Redis供PC轮询")
+    scene: Optional[str] = Field(default=None, description="扫码场景值，提供时表示PC扫码登录，需同时提供phone_code，登录结果供PC轮询")
     wechat_app_id: Optional[str] = Field(default=None, description="小程序 AppID；不传则使用服务端 WECHAT_APP_ID 并归入主租户映射")
 
 
@@ -448,8 +452,7 @@ async def miniprogram_login(
     try:
         # 0. 若提供 scene（PC扫码登录），校验 scene 并强制要求 phone_code
         if request.scene:
-            redis_key = f"mp:login:scene:{request.scene}"
-            scene_data_str = await RedisCache.get(redis_key)
+            scene_data_str = await get_scene_data(request.scene)
             if not scene_data_str:
                 raise BadRequestException("二维码已过期或无效，请重新扫描")
             try:
@@ -620,9 +623,8 @@ async def miniprogram_login(
         # 6. 构建用户信息（包含完整的等级信息）
         user_info = build_user_info(user_with_level)
 
-        # 7. 若为 PC 扫码登录（提供 scene），生成 PC 端 token 并存入 Redis
+        # 7. 若为 PC 扫码登录（提供 scene），生成 PC 端 token 并存入 scene 存储
         if request.scene:
-            redis_key = f"mp:login:scene:{request.scene}"
             access_token = create_access_token(data={"sub": str(user_with_level.id)}, client_long_session=True)
             refresh_token = create_refresh_token(data={"sub": str(user_with_level.id), "client_type": "pc"})
             login_data = {
@@ -632,7 +634,11 @@ async def miniprogram_login(
                 "expiresIn": settings.JWT_CLIENT_ACCESS_TOKEN_EXPIRE_DAYS * 24 * 3600,
                 "userInfo": user_info.model_dump()
             }
-            await RedisCache.set(redis_key, json.dumps(login_data), expire=300)
+            await set_scene_data(
+                request.scene,
+                json.dumps(login_data),
+                expire=QRCODE_SCENE_TTL_SECONDS,
+            )
             logger.info(f"PC扫码手机号登录成功: scene={request.scene}, user_id={user_with_level.id}")
             return success(data={"success": True}, msg="登录成功")
 

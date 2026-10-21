@@ -16,8 +16,13 @@ from pydantic import BaseModel, Field
 from loguru import logger
 
 from db import get_db
-from db.redis import RedisCache
 from core.security import create_access_token, create_refresh_token, verify_password
+from utils.qrcode_scene_store import (
+    QRCODE_SCENE_TTL_SECONDS,
+    delete_scene_data,
+    get_scene_data,
+    set_scene_data,
+)
 from core.config import settings
 from models.user import User
 from services.user import UserService
@@ -50,6 +55,7 @@ class QrcodeGenerateResponse(BaseModel):
     """生成小程序码响应"""
     scene_str: str = Field(..., description="场景值")
     qrcode_url: str = Field(..., description="小程序码图片的base64数据URL")
+    expires_in: int = Field(..., description="二维码有效期秒数")
 
 
 class QrcodeLoginRequest(BaseModel):
@@ -197,20 +203,28 @@ async def generate_qrcode():
         qrcode_base64 = base64.b64encode(qrcode_bytes).decode("utf-8")
         qrcode_url = f"data:image/png;base64,{qrcode_base64}"
 
-        # 4. 将场景值存储到Redis，状态为 waiting
-        redis_key = f"mp:login:scene:{scene_str}"
-        await RedisCache.set(redis_key, json.dumps({"status": "waiting"}), expire=300)  # 5分钟过期
+        # 4. 将场景值写入 Redis（失败则回退进程内存），状态为 waiting
+        saved = await set_scene_data(
+            scene_str,
+            json.dumps({"status": "waiting"}),
+            expire=QRCODE_SCENE_TTL_SECONDS,
+        )
+        if not saved:
+            raise ServerErrorException("登录二维码状态保存失败，请稍后重试")
 
-        logger.info(f"Generated QR code with scene: {scene_str}")
+        logger.info(f"Generated QR code with scene: {scene_str}, ttl={QRCODE_SCENE_TTL_SECONDS}s")
 
         return success(
             data={
                 "scene_str": scene_str,
-                "qrcode_url": qrcode_url
+                "qrcode_url": qrcode_url,
+                "expires_in": QRCODE_SCENE_TTL_SECONDS,
             },
             msg="生成成功"
         )
 
+    except (BadRequestException, ServerErrorException):
+        raise
     except Exception as e:
         logger.error(f"生成小程序码失败: {str(e)}", exc_info=True)
         raise ServerErrorException(f"生成小程序码失败: {str(e)}")
@@ -225,10 +239,9 @@ async def qrcode_login(
     小程序端扫码登录接口（为PC端提供授权结果）
     """
     try:
-        # 0. 验证scene是否存在于Redis中（安全检查）
-        redis_key = f"mp:login:scene:{request.scene}"
-        scene_data_str = await RedisCache.get(redis_key)
-        
+        # 0. 验证 scene 是否仍在有效期内（安全检查）
+        scene_data_str = await get_scene_data(request.scene)
+
         if not scene_data_str:
             logger.warning(f"Invalid or expired scene: {request.scene}")
             raise BadRequestException("二维码已过期或无效")
@@ -319,8 +332,7 @@ async def qrcode_login(
         # 5. 构建用户信息（使用公共函数，包含完整的等级信息）
         user_info = build_user_info(user_with_level)
 
-        # 6. 将登录状态和token存储到Redis
-        redis_key = f"mp:login:scene:{request.scene}"
+        # 6. 将登录状态和 token 写入 scene 存储，供 PC 端轮询
         login_data = {
             "status": "authorized",
             "token": access_token,
@@ -328,7 +340,11 @@ async def qrcode_login(
             "expiresIn": settings.JWT_CLIENT_ACCESS_TOKEN_EXPIRE_DAYS * 24 * 3600,  # 秒数（7天）
             "userInfo": user_info.model_dump()
         }
-        await RedisCache.set(redis_key, json.dumps(login_data), expire=300)  # 5分钟过期
+        await set_scene_data(
+            request.scene,
+            json.dumps(login_data),
+            expire=QRCODE_SCENE_TTL_SECONDS,
+        )
 
         logger.info(f"QR code login successful: scene={request.scene}, user_id={user_with_level.id}")
 
@@ -353,17 +369,16 @@ async def check_qrcode_status(
     返回统一格式：{code, data, msg}
     """
     try:
-        redis_key = f"mp:login:scene:{scene_str}"
-        data_str = await RedisCache.get(redis_key)
+        data_str = await get_scene_data(scene_str)
 
         if not data_str:
-            # Redis中没有数据，说明已过期或不存在
+            # 无数据说明已过期或不存在
             payload = QrcodeStatusResponse(
                 status="expired",
                 token=None,
                 userInfo=None
             )
-            return success(data=payload.model_dump(), msg="已过期")
+            return success(data=payload.model_dump(), msg="二维码已失效")
 
         data = json.loads(data_str)
         status = data.get("status", "waiting")
@@ -376,8 +391,8 @@ async def check_qrcode_status(
             user_info_dict = data.get("userInfo", {})
             user_info = UserInfo(**user_info_dict)
 
-            # 清除Redis中的临时数据
-            await RedisCache.delete(redis_key)
+            # 清除临时 scene，避免重复领取 token
+            await delete_scene_data(scene_str)
 
             payload = QrcodeStatusResponse(
                 status="authorized",
@@ -403,7 +418,7 @@ async def check_qrcode_status(
             token=None,
             userInfo=None
         )
-        return success(data=payload.model_dump(), msg="已过期")
+        return success(data=payload.model_dump(), msg="二维码已失效")
     except Exception as e:
         logger.error(f"检查登录状态失败: {str(e)}", exc_info=True)
         raise ServerErrorException(f"检查登录状态失败: {str(e)}")
