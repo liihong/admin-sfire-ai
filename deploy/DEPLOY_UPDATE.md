@@ -89,7 +89,7 @@ journalctl -u sfire-admin-api -f
 ```bash
 # 进入前端目录手动构建
 cd /var/www/sfire-admin/frontend
-pnpm build:pro
+pnpm build
 ```
 
 ### Nginx 配置错误

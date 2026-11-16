@@ -75,7 +75,7 @@ location /api {
 
    ```bash
    cd frontend
-   pnpm build:pro
+   pnpm build
    ```
 
 3. **部署到服务器**

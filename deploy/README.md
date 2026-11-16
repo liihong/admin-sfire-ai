@@ -124,7 +124,7 @@ cp .env.production.example .env.production
 vim .env.production  # 编辑配置
 
 # 构建项目
-pnpm build:pro
+pnpm build
 
 # 部署到 Nginx
 sudo mkdir -p /var/www/html/sfire-admin
@@ -253,7 +253,7 @@ sudo systemctl restart sfire-admin-api
 cd /var/www/sfire-admin/frontend
 git pull
 pnpm install
-pnpm build:pro
+pnpm build
 sudo cp -r dist/* /var/www/html/sfire-admin/
 sudo systemctl reload nginx
 ```

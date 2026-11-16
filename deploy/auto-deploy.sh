@@ -442,25 +442,15 @@ setup_frontend() {
             cp .env.production.example .env.production
         else
             cat > .env.production <<EOF
-VITE_PORT=5173
-VITE_PUBLIC_PATH=/
-VITE_API_URL=/api
-VITE_PROXY=[["/api","http://127.0.0.1:$BACKEND_PORT"]]
-VITE_DROP_CONSOLE=true
-VITE_GLOB_APP_TITLE=SFire Admin
-VITE_ROUTER_MODE=history
+# 生产环境：空则请求同源 /api，需 nginx 把 /api 代理到后端
+VITE_API_BASE_URL=
 EOF
-        fi
-        
-        # 更新 API 地址
-        if [ -n "$DOMAIN" ]; then
-            sed -i "s|VITE_API_URL=.*|VITE_API_URL=/api|" .env.production
         fi
     fi
     
     # 构建项目
     log_info "构建前端项目"
-    pnpm build:pro
+    pnpm build
     
     # 部署到 Nginx 目录
     log_info "部署前端文件"

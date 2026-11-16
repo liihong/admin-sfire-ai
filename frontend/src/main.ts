@@ -1,44 +1,24 @@
-import { createApp } from "vue";
-import App from "./App.vue";
-// reset style sheet
-import "@/styles/reset.scss";
-// CSS common style sheet
-import "@/styles/common.scss";
-// iconfont css
-import "@/assets/iconfont/iconfont.scss";
-// font css
-import "@/assets/fonts/font.scss";
-// element css (按需引入时仍需导入样式)
-import "element-plus/dist/index.css";
-// element dark css
-import "element-plus/theme-chalk/dark/css-vars.css";
-// custom element dark css
-import "@/styles/element-dark.scss";
-// custom element css
-import "@/styles/element.scss";
-// svg icons
-import "virtual:svg-icons-register";
-// element icons (全部注册图标组件)
-import * as Icons from "@element-plus/icons-vue";
-// custom directives
-import directives from "@/directives/index";
-// vue Router
-import router from "@/routers";
-// vue i18n
-import I18n from "@/languages/index";
-// pinia store
-import pinia from "@/stores";
-// errorHandler
-import errorHandler from "@/utils/errorHandler";
+import { createApp } from 'vue'
+import ElementPlus from 'element-plus'
+import 'element-plus/dist/index.css'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
-const app = createApp(App);
+import '@/assets/global.css'
+import '@/assets/fonts/iconfont/iconfont.css'
+import { brandLogoUrl } from '@/assets/brand/logoUrl'
+import App from './App.vue'
+import { router } from './router'
 
-app.config.errorHandler = errorHandler;
+let iconLink = document.querySelector<HTMLLinkElement>("link[rel='icon']")
+if (!iconLink) {
+  iconLink = document.createElement('link')
+  iconLink.rel = 'icon'
+  iconLink.type = 'image/png'
+  document.head.appendChild(iconLink)
+}
+iconLink.href = brandLogoUrl
 
-// register the element Icons component
-Object.keys(Icons).forEach(key => {
-  app.component(key, Icons[key as keyof typeof Icons]);
-});
-
-// 移除 ElementPlus 全量引入，使用按需引入
-app.use(directives).use(router).use(I18n).use(pinia).mount("#app");
+const app = createApp(App)
+app.use(ElementPlus, { locale: zhCn })
+app.use(router)
+app.mount('#app')

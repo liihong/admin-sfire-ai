@@ -10,7 +10,7 @@
 #   1. 将仓库 clone 到 PROJECT_DIR_DEV（默认 /var/www/sfire-admin-dev）
 #   2. cp deploy/config.dev.sh.example deploy/config.dev.sh 并修改路径/分支/端口
 #   3. 配置 backend/.env（建议 DEBUG=true，PORT 与 BACKEND_PORT_DEV 一致，如 8001）
-#   4. 配置 frontend/.env.development（VITE_PROXY 指向本机 dev API，如 http://127.0.0.1:8001）
+#   4. 配置 frontend/.env.development（VITE_DEV_PROXY_TARGET 指向本机 dev API，如 http://127.0.0.1:8001）
 #   5. 安装 systemd 单元（路径需与单元文件一致，或先编辑单元内路径）:
 #        sudo cp deploy/sfire-admin-api-dev.service /etc/systemd/system/
 #        sudo cp deploy/sfire-admin-frontend-dev.service /etc/systemd/system/
@@ -163,7 +163,7 @@ deploy_frontend_vite_dev() {
     fi
 
     if [ ! -f ".env.development" ]; then
-        log_error ".env.development 不存在，请先配置（含 VITE_PROXY 指向 127.0.0.1:${BACKEND_PORT_DEV}）"
+        log_error ".env.development 不存在，请先配置（含 VITE_DEV_PROXY_TARGET 指向 127.0.0.1:${BACKEND_PORT_DEV}）"
         exit 1
     fi
 
@@ -199,7 +199,7 @@ deploy_frontend_static_dev() {
     fi
 
     log_info "构建（development）..."
-    if ! pnpm build:dev; then
+    if ! pnpm build; then
         log_error "前端构建失败"
         exit 1
     fi
@@ -271,7 +271,7 @@ main() {
             echo ""
             echo "  backend           仅后端（reload systemd）"
             echo "  frontend          Vite 开发服务（systemd）"
-            echo "  frontend-static   pnpm build:dev 输出到 FRONTEND_DIST_DIR_DEV"
+            echo "  frontend-static   pnpm build 输出到 FRONTEND_DIST_DIR_DEV"
             echo "  all               后端 + Vite（默认）"
             echo "  --no-pull         不执行 git pull"
             exit 1

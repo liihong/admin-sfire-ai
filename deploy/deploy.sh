@@ -158,7 +158,7 @@ deploy_frontend() {
     
     # 构建项目
     log_info "构建前端项目..."
-    if ! pnpm build:pro; then
+    if ! pnpm build; then
         log_error "前端构建失败"
         exit 1
     fi
