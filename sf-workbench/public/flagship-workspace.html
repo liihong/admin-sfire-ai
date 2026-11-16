@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SourceFire AI - 极光旗舰工作台</title>
+  
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* ========================================== */
+    /* 1. 极致设计系统 (SourceFire Design Spec)   */
+    /* ========================================== */
+    :root {
+      --brand: #FF6B35;
+      --brand-glow: rgba(255, 107, 53, 0.2);
+      --industry: #3b82f6;
+      --bg-app: #F8FAFC;
+      --bg-sidebar: #FFFFFF;
+      --text-head: #0f172a;
+      --text-main: #475569;
+      --text-sub: #94a3b8;
+      --border: #f1f5f9;
+      --success: #10b981;
+      
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.02);
+      --shadow-premium: 0 20px 50px -12px rgba(0, 0, 0, 0.1);
+      --radius-full: 32px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      background: #f1f5f9;
+      background-image: radial-gradient(at 0% 0%, rgba(255,107,53,0.05) 0px, transparent 50%),
+                        radial-gradient(at 100% 100%, rgba(59,130,246,0.05) 0px, transparent 50%);
+      font-family: -apple-system, system-ui, sans-serif; 
+      color: var(--text-main); 
+      display: flex; align-items: center; justify-content: center; 
+      min-height: 100vh; overflow: hidden;
+    }
+
+    #app {
+      width: 97vw; max-width: 1440px; height: 94vh;
+      background: white; border-radius: var(--radius-full);
+      display: flex; overflow: hidden;
+      box-shadow: var(--shadow-premium);
+      border: 1px solid rgba(255,255,255,0.8);
+      position: relative;
+    }
+
+    /* 布局分栏 */
+    aside { height: 100%; flex-shrink: 0; display: flex; flex-direction: column; background: var(--bg-sidebar); }
+    .side-left { width: 270px; border-right: 1px solid var(--border); }
+    .side-right { width: 380px; border-left: 1px solid var(--border); background: #FBFCFE; }
+    main { flex: 1; display: flex; flex-direction: column; background: white; position: relative; }
+
+    /* ========================================== */
+    /* 2. 动效与增强细节                           */
+    /* ========================================== */
+
+    /* 按钮扫光效果 */
+    @keyframes shine {
+      0% { left: -100%; }
+      100% { left: 100%; }
+    }
+    .btn-shine { position: relative; overflow: hidden; }
+    .btn-shine::after {
+      content: ""; position: absolute; top: 0; height: 100%; width: 50px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      transform: skewX(-20deg); animation: shine 4s infinite;
+    }
+
+    /* IP 卡片呼吸边框 */
+    .ip-card {
+      background: white; margin: 12px 16px; padding: 22px; border-radius: 24px;
+      border: 1px solid #f1f5f9; box-shadow: var(--shadow-sm);
+      position: relative; transition: 0.4s;
+    }
+    .ip-card:hover { border-color: var(--brand-glow); box-shadow: 0 10px 30px rgba(0,0,0,0.04); }
+
+    .industry-tag {
+      font-size: 10px; font-weight: 800; color: var(--industry); background: #eff6ff;
+      padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(59,130,246,0.1);
+      margin-left: 8px; display: inline-block; vertical-align: middle;
+    }
+
+    .mind-tag {
+      font-size: 10px; font-weight: 700; color: var(--text-sub);
+      background: #f8fafc; padding: 3px 8px; border-radius: 6px; border: 1px solid #f1f5f9;
+      transition: 0.2s;
+    }
+    .mind-tag:hover { color: var(--brand); background: #fff7ed; border-color: rgba(255,107,53,0.2); }
+
+    /* 记录项交互 */
+    .record-item {
+      margin: 2px 12px; padding: 12px 14px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .record-item:hover { background: #f8fafc; transform: translateX(4px); }
+    .record-item .actions { opacity: 0; transition: 0.2s; }
+    .record-item:hover .actions { opacity: 1; }
+
+    /* AI 气泡高定版 */
+    .ai-bubble {
+      background: #F9FBFC; border: 1px solid #edf2f7; padding: 24px;
+      border-radius: 28px 28px 28px 4px; font-size: 15px; line-height: 1.85;
+      color: #334155; position: relative; box-shadow: var(--shadow-sm);
+    }
+    .ai-rich h2 { 
+      font-size: 16px; font-weight: 900; color: var(--text-head); 
+      margin: 24px 0 12px; padding-left: 14px; border-left: 4px solid var(--brand);
+    }
+    .ai-rich strong { 
+      color: var(--brand); font-weight: 800; background: rgba(255,107,53,0.05);
+      padding: 0 4px; border-radius: 4px;
+    }
+
+    /* 灵感宝石条（已去掉呼吸灯效果） */
+    .ins-bar {
+      background: white; border: 1px solid #f1f5f9; border-radius: 16px;
+      padding: 12px 16px; margin-bottom: 8px; display: flex; align-items: center;
+      transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor: pointer;
+    }
+    .ins-bar:hover { border-color: #ffd8c7; background: #fffaf8; transform: translateX(6px); box-shadow: var(--shadow-sm); }
+    .ins-gem {
+      width: 6px; height: 6px; border-radius: 50%;
+      margin-right: 12px; flex-shrink: 0;
+    }
+
+    /* 滚动条 */
+    .custom-scroll::-webkit-scrollbar { width: 4px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+  </style>
+</head>
+<body>
+
+  <div id="app">
+    <!-- 1. 左侧：资产中枢 -->
+    <aside class="side-left">
+      <div style="padding: 24px 20px 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; color: var(--text-sub); font-size: 13px; font-weight: 800; cursor: pointer;" class="hover-brand">
+          <div style="width:28px; height:28px; border-radius:50%; border:1px solid #edf2f7; background:white; display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow-sm)"><i data-lucide="chevron-left" style="width:16px"></i></div>
+          <span>返回控制台</span>
+        </div>
+      </div>
+
+      <div class="ip-card">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px">
+          <div style="width:42px; height:42px; border-radius:14px; background:linear-gradient(135deg, #3b82f6, #6366f1); display:flex; align-items:center; justify-content:center; color:white; font-weight:900; shadow: 0 4px 10px rgba(59,130,246,0.3)">顶</div>
+          <div style="flex:1; min-width:0">
+            <div style="display:flex; align-items:center">
+              <span style="font-weight:900; font-size:16px; color:var(--text-head)">顶妈</span>
+              <span class="industry-tag">餐饮</span>
+            </div>
+            <p style="font-size:9px; font-weight:800; color:var(--text-sub); margin-top:3px; letter-spacing:1px; text-transform:uppercase">Active Engine</p>
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; border-top:1px solid #f8fafc; padding-top:16px">
+          <div v-for="tag in keywords" class="mind-tag"># {{tag}}</div>
+        </div>
+      </div>
+
+      <div style="padding:10px 16px">
+        <button class="btn-shine" style="width:100%; background:var(--brand); color:white; border:none; padding:14px; border-radius:16px; font-weight:800; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow: 0 10px 20px -5px rgba(255,107,53,0.35)">
+          <i data-lucide="sparkles" style="width:14px"></i> 开启新会话
+        </button>
+      </div>
+
+      <div class="custom-scroll" style="flex:1; overflow-y:auto; padding:10px 0">
+        <p style="font-size:10px; font-weight:900; color:var(--text-sub); padding:10px 24px; letter-spacing:1.5px; text-transform:uppercase">History Sessions</p>
+        <div v-for="record in recentRecords" :key="record.id" class="record-item">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0">
+             <i data-lucide="message-square" style="width:14px; color:var(--industry)"></i>
+             <span style="font-size:12px; font-weight:700; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{record.title}}</span>
+          </div>
+          <div class="actions"><i data-lucide="more-horizontal" style="width:14px; color:var(--text-sub)"></i></div>
+        </div>
+      </div>
+
+      <!-- 用户底部 -->
+      <div style="padding:20px; border-top:1px solid #f8fafc">
+         <div style="display:flex; align-items:center; gap:12px; padding:12px; background:#F9FBFC; border-radius:20px; border:1px solid #f1f5f9">
+            <img src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix" style="width:34px; height:34px; border-radius:10px; background:white">
+            <div style="flex:1; min-width:0">
+               <div style="font-weight:900; font-size:13px; color:var(--text-head)">隔壁老陈</div>
+               <div style="font-size:8px; font-weight:900; color:#B48100; letter-spacing:0.5px">SVIP MEMBER</div>
+            </div>
+            <i data-lucide="settings" style="width:14px; color:var(--text-sub); cursor:pointer"></i>
+         </div>
+      </div>
+    </aside>
+
+    <!-- 2. 中间：沉浸对话区 -->
+    <main>
+      <header style="height:64px; padding:0 30px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #f8fafc; background:rgba(255,255,255,0.8); backdrop-filter:blur(10px)">
+        <div style="display:flex; align-items:center; gap:8px; background:#f8fafc; border:1px solid #f1f5f9; padding:5px 14px; border-radius:20px; cursor:pointer">
+          <i data-lucide="zap" style="width:12px; color:var(--brand); fill:var(--brand)"></i>
+          <span style="font-weight:900; font-size:13px; color:var(--text-head)">9,723</span>
+          <span style="font-size:9px; font-weight:800; color:var(--text-sub); letter-spacing:1px">TOKENS</span>
+        </div>
+        <div style="font-size:10px; font-weight:900; color:var(--success); display:flex; align-items:center; gap:8px; background:#f0fdf4; padding:6px 14px; border-radius:12px; border:1px solid #dcfce7">
+          <div style="width:5px; height:5px; border-radius:50%; background:var(--success); box-shadow: 0 0 8px var(--success)"></div> ENGINE LIVE
+        </div>
+      </header>
+
+      <div class="custom-scroll" style="flex:1; overflow-y:auto; padding:40px; display:flex; flex-direction:column; gap:40px">
+        <!-- 用户气泡 -->
+        <div style="align-self:flex-end; background:linear-gradient(135deg, var(--brand), #f26431); color:white; padding:18px 24px; border-radius:24px 24px 4px 24px; font-size:15px; font-weight:500; max-width:75%; box-shadow: 0 10px 30px -10px rgba(255,107,53,0.4)">
+           帮我想想针对 20-40 岁宝妈的早餐预制菜选题。
+        </div>
+
+        <!-- AI 气泡 -->
+        <div style="display:flex; gap:16px; max-width:90%">
+          <div style="width:36px; height:36px; border-radius:12px; background:#f8fafc; border:1px solid #edf2f7; display:flex; align-items:center; justify-content:center; flex-shrink:0"><i data-lucide="bot" style="width:18px; color:var(--text-sub)"></i></div>
+          <div class="ai-bubble">
+            <div class="ai-rich">
+              <p>（放下哄睡神器，眼睛一亮）来啦姐妹！这题我熟——毕竟我就是那个靠一盒冷冻烧麦在私域杀出重围的90后宝妈！✨</p>
+              <h2>用户思维逻辑链深度剖析</h2>
+              <p>核心痛点不是"没钱"，而是"既想给娃最好的，又想让自己多睡半小时"的<strong>心理博弈</strong>。</p>
+              <p>基于 <strong>#宝妈觉醒者</strong> 人设，建议从这个痛点切入...</p>
+            </div>
+            <!-- 悬浮精炼 -->
+            <div style="position:absolute; bottom:-18px; right:30px">
+               <button style="background:white; border:1px solid #edf2f7; padding:10px 20px; border-radius:20px; font-size:12px; font-weight:900; color:var(--industry); cursor:pointer; box-shadow: 0 8px 15px rgba(0,0,0,0.05); display:flex; align-items:center; gap:8px">
+                 <i data-lucide="edit-3" style="width:14px"></i> 引用至精炼工作台
+               </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部输入框 -->
+      <div style="padding:32px">
+        <div style="max-width:800px; margin:0 auto; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:24px; padding:10px; display:flex; align-items:center; shadow:var(--shadow-sm); transition:0.3s" class="focus-shadow">
+           <i data-lucide="paperclip" style="width:20px; color:var(--text-sub); margin-left:12px; cursor:pointer"></i>
+           <input type="text" placeholder="输入灵感、素材或创作需求..." style="flex:1; border:none; background:transparent; outline:none; padding:0 20px; font-size:15px; font-weight:500; color:var(--text-head)">
+           <button class="btn-shine" style="background:var(--brand); color:white; border:none; padding:12px 28px; border-radius:18px; font-size:14px; font-weight:900; cursor:pointer; box-shadow:var(--shadow-btn)">立即生成</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- 3. 右侧：工作台与宝石灵感库 -->
+    <aside class="side-right">
+      <div style="height:45%; border-bottom:1px solid #f1f5f9; background:white; display:flex; flex-direction:column">
+        <header style="height:60px; padding:0 24px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #f8fafc">
+          <span style="font-weight:900; font-size:14px; color:var(--text-head); display:flex; align-items:center; gap:8px"><i data-lucide="file-text" style="width:16px; color:var(--industry)"></i> 文案精炼平台</span>
+          <i data-lucide="maximize-2" style="width:14px; color:var(--text-sub); cursor:pointer"></i>
+        </header>
+        <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; opacity:0.12">
+           <i data-lucide="edit-3" style="width:48px; margin-bottom:12px"></i>
+           <p style="font-size:11px; font-weight:900; letter-spacing:3px">WAITING FOR REFINEMENT</p>
+        </div>
+      </div>
+
+      <div style="flex:1; display:flex; flex-direction:column; overflow:hidden">
+        <header style="height:60px; padding:0 24px; display:flex; align-items:center; justify-content:space-between; background:rgba(248, 250, 252, 0.6)">
+           <div style="display:flex; align-items:center; gap:8px">
+             <span style="font-weight:900; font-size:14px; color:var(--text-head)">灵感库</span>
+             <span style="font-size:10px; background:#e2e8f0; color:#64748b; padding:2px 7px; border-radius:8px; font-weight:900">{{inspirations.length}}</span>
+           </div>
+           <span style="font-size:11px; font-weight:900; color:var(--brand); cursor:pointer; background:white; padding:5px 12px; border-radius:10px; border:1px solid #f1f5f9">+ 记碎片</span>
+        </header>
+
+        <div class="custom-scroll" style="flex:1; overflow-y:auto; padding:12px 16px">
+          <!-- 灵感单行宝石条（无呼吸灯） -->
+          <div v-for="item in inspirations" :key="item.id" class="ins-bar">
+            <div style="display:flex; align-items:center; min-width:0; flex:1">
+               <div class="ins-gem" :style="{background: item.color}"></div>
+               <div style="min-width:0">
+                 <div style="font-size:12px; font-weight:700; color:var(--text-head); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{item.text}}</div>
+                 <div style="font-size:9px; font-weight:800; color:var(--text-sub); text-transform:uppercase; margin-top:2px">{{item.time}} · {{item.tag}}</div>
+               </div>
+            </div>
+            <i data-lucide="corner-down-left" style="width:14px; color:var(--text-sub); margin-left:12px" class="hover-brand"></i>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    const { createApp, ref, onMounted } = Vue;
+    createApp({
+      setup() {
+        const keywords = ref(["宝妈觉醒者", "产品降维派", "实战赋能", "IP大脑", "矩阵操盘"]);
+        const recentRecords = ref([
+          { id: 1, title: "关于早餐预制菜的 10 个钩子..." },
+          { id: 2, title: "小红书爆款文案仿写：母亲节" },
+          { id: 3, title: "自媒体起步避坑指南大纲" },
+          { id: 4, title: "私域社群活跃度提升方案" }
+        ]);
+        const inspirations = ref([
+          { id:1, text: "2026年以后，最不值钱的就是'高大上'，展示真实瑕疵才是王道。", tag: "运营", time: "16:59", color: "#FF6B35" },
+          { id:2, text: "餐饮加盟选题：从'回本周期'倒推内容价值逻辑。", tag: "实战", time: "16:52", color: "#3b82f6" },
+          { id:3, text: "文案开头：'我摊牌了，这才是普通人翻身的唯一机会'", tag: "文案", time: "16:45", color: "#10b981" },
+          { id:4, text: "AI 工具是死的，思路是活的。强调交付结果而非过程。", tag: "思路", time: "16:30", color: "#8b5cf6" },
+          { id:5, text: "每一个伤疤都是一个勋章，不要害怕分享失败的过程。", tag: "心态", time: "16:15", color: "#ec4899" },
+          { id:6, text: "如何让 AI 写出带'人味儿'的回复：加入语气词和动作描述。", tag: "话术", time: "16:00", color: "#06b6d4" }
+        ]);
+
+        onMounted(() => { lucide.createIcons(); });
+        return { keywords, recentRecords, inspirations };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

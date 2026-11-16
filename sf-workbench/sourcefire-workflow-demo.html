@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SourceFire AI 专业编导工作台</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --primary-orange: #f97316;
+            --primary-gradient: linear-gradient(135deg, #f97316, #fb7185);
+            --bg-gray: #f8fafc;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border-color: #e8eef3;
+            --border-subtle: #f1f5f9;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-gray);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+            padding: 48px 72px 80px;
+            min-width: 1200px;
+        }
+
+        /* 顶部标题栏 — 图2：主标题强调色为品牌橙 */
+        .header { display: flex; align-items: center; gap: 14px; margin-bottom: 48px; flex-wrap: wrap; }
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: var(--primary-gradient);
+            border-radius: 10px;
+            clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+            box-shadow: 0 4px 14px rgba(249, 115, 22, 0.25);
+        }
+        .header-title {
+            font-size: 26px;
+            font-weight: 900;
+            letter-spacing: -0.03em;
+            color: var(--primary-orange);
+        }
+        .header-subtitle {
+            font-size: 13px;
+            font-weight: 700;
+            color: #c2410c;
+            background: #fff7ed;
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1px solid rgba(249, 115, 22, 0.2);
+        }
+
+        /* 分区标题 — 图2：浅蓝灰、全大写、右侧细分隔线 */
+        .section-label {
+            font-size: 11px;
+            font-weight: 800;
+            color: #94a3b8;
+            text-transform: uppercase;
+            margin-bottom: 22px;
+            letter-spacing: 0.14em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .section-label i,
+        .section-label svg {
+            width: 14px;
+            height: 14px;
+            stroke: #94a3b8;
+            flex-shrink: 0;
+        }
+        .section-label::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(90deg, #e2e8f0 0%, rgba(226, 232, 240, 0.35) 100%);
+        }
+
+        /* 核心工作流：5 列 — 图2：大圆角、轻边、柔影、内容整体居中 */
+        .workflow-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 22px;
+            margin-bottom: 56px;
+        }
+
+        .flow-card {
+            background: #fff;
+            border-radius: 32px;
+            padding: 36px 22px 32px;
+            border: 1px solid var(--border-subtle);
+            transition:
+                transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.35s ease;
+            cursor: pointer;
+            box-shadow:
+                0 2px 8px rgba(15, 23, 42, 0.04),
+                0 12px 32px rgba(15, 23, 42, 0.04);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            min-height: 268px;
+        }
+        .flow-card:hover {
+            transform: translateY(-8px);
+            border-color: var(--primary-orange);
+            box-shadow:
+                0 20px 40px rgba(15, 23, 42, 0.08),
+                0 8px 24px rgba(249, 115, 22, 0.12);
+        }
+
+        /* 水印序号 — 图2：水平居中、靠上、极浅灰 */
+        .flow-num {
+            position: absolute;
+            left: 50%;
+            top: 18px;
+            transform: translateX(-50%);
+            font-size: 84px;
+            font-weight: 950;
+            color: #e2e8f0;
+            line-height: 1;
+            z-index: 1;
+            transition:
+                color 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+            user-select: none;
+            opacity: 0.38;
+            letter-spacing: -0.04em;
+        }
+        .flow-card:hover .flow-num {
+            color: var(--primary-orange);
+            opacity: 0.12;
+            transform: translateX(-50%) scale(1.08);
+        }
+
+        /* 图标 — 图2：水印下方、水平居中 */
+        .flow-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 56px;
+            margin-bottom: 18px;
+            position: relative;
+            z-index: 2;
+        }
+        .flow-icon svg {
+            width: 22px;
+            height: 22px;
+        }
+
+        .flow-title {
+            font-size: 17px;
+            font-weight: 900;
+            color: #0f172a;
+            margin-bottom: 10px;
+            position: relative;
+            z-index: 2;
+            line-height: 1.25;
+            max-width: 100%;
+        }
+        .flow-desc {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            line-height: 1.65;
+            font-weight: 500;
+            position: relative;
+            z-index: 2;
+            max-width: 100%;
+        }
+
+        /* 指令库 — 图2：横向卡、角标贴卡片右上角、轻描边 */
+        .tools-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+        }
+
+        .tool-item {
+            position: relative;
+            background: #fff;
+            border-radius: 18px;
+            padding: 20px 20px 18px;
+            border: 1px solid var(--border-color);
+            display: flex;
+            gap: 16px;
+            align-items: flex-start;
+            transition:
+                transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.35s ease,
+                background 0.35s ease;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        }
+        .tool-item:hover {
+            transform: translateY(-6px);
+            border-color: var(--primary-orange);
+            background: #fff;
+            box-shadow:
+                0 16px 36px rgba(15, 23, 42, 0.07),
+                0 6px 20px rgba(249, 115, 22, 0.08);
+        }
+
+        .tool-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .tool-content {
+            flex: 1;
+            min-width: 0;
+            padding-right: 40px;
+        }
+
+        .tool-title {
+            font-size: 15px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 6px;
+            line-height: 1.3;
+        }
+        .tool-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+            line-height: 1.6;
+            font-weight: 500;
+        }
+
+        /* 角标 — 图2：整张卡片右上角、极低对比 */
+        .tool-badge {
+            position: absolute;
+            top: 18px;
+            right: 18px;
+            font-size: 9px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: rgba(248, 250, 252, 0.9);
+            color: #e2e8f0;
+            border: 1px solid #f1f5f9;
+            letter-spacing: 0.02em;
+            z-index: 2;
+        }
+        .tool-item:hover .tool-badge {
+            color: #94a3b8;
+            border-color: #e2e8f0;
+        }
+
+        .c-blue { color: #3b82f6; background: #eff6ff; }
+        .c-orange { color: #f97316; background: #fff7ed; }
+        .c-purple { color: #8b5cf6; background: #f5f3ff; }
+        .c-green { color: #10b981; background: #ecfdf5; }
+        .c-pink { color: #f43f5e; background: #fff1f2; }
+        .c-slate { color: #475569; background: #f1f5f9; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <header class="header">
+            <div class="logo-icon"></div>
+            <h1 class="header-title">SOURCEFIRE AI 自研核心工作流</h1>
+            <span class="header-subtitle">V4.1 编导实战版</span>
+        </header>
+
+        <section>
+            <div class="section-label"><i data-lucide="zap"></i> CORE WORKFLOW</div>
+            <div class="workflow-grid">
+                <div v-for="(f, i) in flows" :key="i" class="flow-card">
+                    <div class="flow-num">0{{ i + 1 }}</div>
+                    <div :class="['flow-icon', f.colorClass]"><i :data-lucide="f.icon"></i></div>
+                    <h2 class="flow-title">{{ f.title }}</h2>
+                    <p class="flow-desc">{{ f.desc }}</p>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <div class="section-label"><i data-lucide="layout-grid"></i> 专业指令扩展库 PRO COMMANDS</div>
+            <div class="tools-grid">
+                <div v-for="(t, i) in tools" :key="i" class="tool-item">
+                    <span class="tool-badge">{{ t.badge }}</span>
+                    <div :class="['tool-icon', t.colorClass]"><i :data-lucide="t.icon" size="18"></i></div>
+                    <div class="tool-content">
+                        <div class="tool-title">{{ t.title }}</div>
+                        <p class="tool-desc">{{ t.desc }}</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const { createApp, onMounted, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const flows = [
+                    { title: '爆款像素拆解', icon: 'unfold-vertical', colorClass: 'c-blue', desc: '像素级拆解对标视频的黄金3秒、情绪转折与金句节奏。' },
+                    { title: '流量选题狙击', icon: 'target', colorClass: 'c-orange', desc: '全网热度实时扫描，基于IP基因精准锁定最具爆发潜质的话题。' },
+                    { title: '灵魂文案工坊', icon: 'pen-tool', colorClass: 'c-purple', desc: '结合IP大脑模型，将干瘪逻辑转化为兼具商业转化力的人格化脚本。' },
+                    { title: '爆款文案重构', icon: 'refresh-ccw', colorClass: 'c-green', desc: '喂入爆款文案，融合IP信息进行深度洗稿与文案重组，实现人设化转译。' },
+                    { title: '钩子实验室', icon: 'anchor', colorClass: 'c-pink', desc: '暴力调优前3秒。利用人性博弈与算法规则，打造极速留人的开头。' }
+                ];
+
+                const tools = [
+                    { title: '流量热点追踪', icon: 'trending-up', badge: '流量', colorClass: 'c-slate', desc: '实时抓取全网行业爆火词与热搜话题，确保创作永远处于流量第一线。' },
+                    { title: '编导策略中枢', icon: 'clapperboard', badge: '策略', colorClass: 'c-blue', desc: '加载已设定的IP信息，对当前账号情况进行深度定位与策略建模。' },
+                    { title: '像素内容提取', icon: 'file-text', badge: 'AI', colorClass: 'c-orange', desc: '一键提取全网视频文案，并自动进行“语义提纯”与去水处理。' },
+                    { title: '剪辑逻辑大师', icon: 'scissors', badge: '自研', colorClass: 'c-purple', desc: '基于口播素材，自动重排逻辑重心并生成结构化的分镜建议。' },
+                    { title: '语义违禁自检', icon: 'shield-alert', badge: '诊断', colorClass: 'c-pink', desc: '程序员级语义过滤，规避账号限流风险，确保发布安全。' },
+                    { title: '黄金3秒模块', icon: 'zap', badge: '爆款', colorClass: 'c-orange', desc: '针对不同心理驱动力生成差异化开头，极致磨合内容第一印象。' },
+                    { title: '碎片灵感落地', icon: 'lightbulb', badge: '灵感', colorClass: 'c-green', desc: '将零散的直觉瞬间转化为结构完整、逻辑自洽的脚本雏形。' },
+                    { title: '发布标题引擎', icon: 'type', badge: '算法', colorClass: 'c-blue', desc: '基于搜索引擎权重逻辑，生成具备高点击潜力的爆款标题。' }
+                ];
+
+                onMounted(() => {
+                    nextTick(() => { lucide.createIcons(); });
+                });
+
+                return { flows, tools };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

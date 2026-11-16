@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SourceFire AI - 极光白金工作台</title>
+  
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* ========================================== */
+    /* 1. 极光白金设计系统 (Ambient Design)      */
+    /* ========================================== */
+    :root {
+      --brand: #FF6B35;
+      --brand-glow: rgba(255, 107, 53, 0.15);
+      --bg-light: #F9FBFC;
+      --text-deep: #0F172A;
+      --text-main: #475569;
+      --text-sub: #94A3B8;
+      
+      /* 极致阴影：模拟真实层级 */
+      --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.02);
+      --shadow-lift: 0 20px 40px -12px rgba(0, 0, 0, 0.08);
+      --shadow-btn: 0 8px 16px -4px rgba(255, 107, 53, 0.3);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; overflow: hidden;
+    }
+
+    #app {
+      width: 96vw; max-width: 1400px; height: 92vh;
+      background: white; border-radius: 32px;
+      display: flex; overflow: hidden;
+      box-shadow: var(--shadow-lift);
+      border: 1px solid rgba(255,255,255,0.7);
+    }
+
+    aside { height: 100%; flex-shrink: 0; display: flex; flex-direction: column; background: var(--bg-light); }
+    .side-left { width: 270px; border-right: 1px solid #f1f5f9; }
+    .side-right { width: 380px; border-left: 1px solid #f1f5f9; }
+    main { flex: 1; display: flex; flex-direction: column; background: white; position: relative; }
+
+    /* ========================================== */
+    /* 2. 组件：极致细节展示                     */
+    /* ========================================== */
+
+    /* 返回按钮 - 悬浮圆环 */
+    .btn-back {
+      margin: 24px 20px 10px; display: inline-flex; align-items: center; gap: 10px;
+      color: var(--text-sub); font-size: 13px; font-weight: 800; cursor: pointer; transition: 0.3s;
+    }
+    .back-circle {
+      width: 28px; height: 28px; border-radius: 50%; background: white;
+      border: 1px solid #edf2f7; display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--shadow-soft); transition: 0.3s;
+    }
+    .btn-back:hover { color: var(--brand); }
+    .btn-back:hover .back-circle { border-color: var(--brand); box-shadow: 0 0 10px var(--brand-glow); transform: translateX(-2px); }
+
+    /* IP 卡片 - 呼吸资产感 */
+    .ip-card {
+      background: white; margin: 12px 16px; padding: 22px; border-radius: 8px;
+      box-shadow: var(--shadow-soft); border: 1px solid #f8fafc;
+    }
+    .avatar-glow {
+      width: 42px; height: 42px; border-radius: 14px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      display: flex; align-items: center; justify-content: center; color: white;
+      font-weight: 900; box-shadow: 0 8px 15px rgba(59, 130, 246, 0.2);
+    }
+    .industry-badge {
+      font-size: 10px; font-weight: 800; color: #3b82f6; background: #eff6ff;
+      padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(59, 130, 246, 0.1);
+      margin-left: 6px; vertical-align: middle;
+    }
+    .tag-container { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #f8fafc; }
+    .grain-tag { font-size: 10px; font-weight: 700; color: var(--text-sub); background: #f8fafc; padding: 3px 8px; border-radius: 6px; }
+
+    /* 记录列表 - Hover 显现三点 */
+    .record-item {
+      padding: 12px 14px; margin: 2px 12px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      transition: 0.2s; cursor: pointer; position: relative;
+    }
+    .record-item:hover { background: white; box-shadow: var(--shadow-soft); }
+    .record-item .more-trigger { opacity: 0; transform: scale(0.8); transition: 0.2s; }
+    .record-item:hover .more-trigger { opacity: 1; transform: scale(1); }
+
+    /* 顶部算力胶囊 - 极致紧凑 */
+    .token-capsule {
+      display: flex; align-items: center; gap: 8px; padding: 4px 14px;
+      background: #f8fafc; border-radius: 20px; border: 1px solid #f1f5f9;
+      cursor: pointer; transition: 0.2s;
+    }
+    .token-capsule:hover { background: white; border-color: var(--brand); box-shadow: var(--shadow-soft); }
+
+    /* AI 消息 - 旗舰排版 */
+    .ai-bubble {
+      background: #F8FAFC; border-radius: 28px 28px 28px 4px; padding: 24px;
+      border: 1px solid #f1f5f9; font-size: 15px; line-height: 1.8; color: var(--text-main);
+    }
+    .ai-rich h2 { font-size: 16px; font-weight: 900; color: var(--text-deep); margin: 20px 0 8px; border-left: 4px solid var(--brand); padding-left: 10px; }
+    .ai-rich strong { color: var(--brand); font-weight: 800; background: rgba(255, 107, 53, 0.05); padding: 0 4px; border-radius: 4px; }
+
+    /* ========================================== */
+    /* 灵感库 - 宝石感卡片（按图重构）            */
+    /* ========================================== */
+    .inspiration-header {
+      height: 56px; padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(248, 250, 252, 0.5);
+    }
+    .inspiration-header-title {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .inspiration-header-title span:first-child {
+      font-weight: 900; font-size: 14px; color: var(--text-deep);
+    }
+    .inspiration-count-badge {
+      font-size: 10px; font-weight: 900; color: #64748b;
+      background: #e2e8f0; padding: 2px 8px; border-radius: 6px;
+    }
+    .inspiration-add-btn {
+      font-size: 11px; font-weight: 900; color: var(--brand);
+      cursor: pointer; background: none; border: none;
+      transition: opacity 0.2s;
+    }
+    .inspiration-add-btn:hover { opacity: 0.8; }
+
+    /* 灵感碎片卡片 - 宝石质感 */
+    .ins-card {
+      background: white;
+      padding: 14px 16px;
+      border-radius: 16px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid #f1f5f9;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      cursor: pointer;
+    }
+    .ins-card:hover {
+      transform: translateX(6px);
+      border-color: #ffe0d3;
+      background: #fffaf8;
+      box-shadow: 0 4px 12px rgba(255, 107, 53, 0.06);
+    }
+    .ins-card-body {
+      display: flex; align-items: center; min-width: 0; flex: 1;
+    }
+    .ins-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      flex-shrink: 0; margin-right: 12px;
+    }
+    .ins-content {
+      min-width: 0;
+    }
+    .ins-text {
+      font-size: 12px; font-weight: 700; color: var(--text-deep);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      line-height: 1.4;
+    }
+    .ins-meta {
+      font-size: 9px; font-weight: 800; color: var(--text-sub);
+      margin-top: 4px; letter-spacing: 0.02em;
+    }
+    .ins-action {
+      flex-shrink: 0;
+      color: var(--text-sub);
+      opacity: 0.7;
+      transition: color 0.2s;
+    }
+    .ins-card:hover .ins-action {
+      color: var(--brand);
+      opacity: 1;
+    }
+
+    /* 滚动条 */
+    .custom-scroll::-webkit-scrollbar { width: 4px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+  </style>
+</head>
+<body>
+
+  <div id="app">
+    <!-- 1. 左侧：高定导航 -->
+    <aside class="side-left">
+      <div class="btn-back">
+        <div class="back-circle"><i data-lucide="chevron-left" style="width:16px"></i></div>
+        <span>返回工作台</span>
+      </div>
+
+      <div class="ip-card">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:4px">
+          <div class="avatar-glow">顶</div>
+          <div>
+            <div style="display:flex; align-items:center">
+              <span style="font-weight:900; font-size:16px; color:var(--text-deep)">顶妈</span>
+              <span class="industry-badge">餐饮</span>
+            </div>
+            <p style="font-size:9px; font-weight:800; color:var(--text-sub); margin-top:2px; letter-spacing:1px">DIGITAL ASSET</p>
+          </div>
+        </div>
+        <div class="tag-container">
+          <div v-for="tag in keywords" :key="tag" class="grain-tag"># {{tag}}</div>
+        </div>
+      </div>
+
+      <div style="padding:10px 16px">
+        <button style="width:100%; background:var(--brand); color:white; border:none; padding:13px; border-radius:16px; font-weight:800; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:var(--shadow-btn)">
+          <i data-lucide="sparkles" style="width:14px"></i> 开启新会话
+        </button>
+      </div>
+      
+      <div class="custom-scroll" style="flex:1; overflow-y:auto; padding:10px 0">
+        <p style="font-size:10px; font-weight:900; color:var(--text-sub); padding:10px 24px; letter-spacing:1px; text-transform:uppercase">Today</p>
+        <div v-for="record in recentRecords" :key="record.id" class="record-item">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0">
+            <i data-lucide="message-square" style="width:14px; color:#3b82f6; flex-shrink:0"></i>
+            <span style="font-size:12px; font-weight:700; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{record.title}}</span>
+          </div>
+          <i data-lucide="more-horizontal" class="more-trigger" style="width:14px; color:var(--text-sub)"></i>
+        </div>
+      </div>
+
+      <!-- 用户底部卡片 -->
+      <div style="padding:20px; border-top:1px solid #f1f5f9">
+        <div style="display:flex; align-items:center; gap:12px; padding:12px; background:white; border-radius:20px; box-shadow:var(--shadow-soft)">
+           <img src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix" style="width:34px; height:34px; border-radius:10px; background:var(--bg-light)">
+           <div style="flex:1">
+             <div style="font-weight:900; font-size:13px; color:var(--text-deep)">隔壁老陈</div>
+             <div style="font-size:8px; font-weight:900; color:#B48100">SVIP MEMBER</div>
+           </div>
+           <i data-lucide="settings" style="width:14px; color:var(--text-sub)"></i>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 2. 中间：无界工作台 -->
+    <main>
+      <header style="height:64px; padding:0 30px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #f8fafc">
+        <div class="token-capsule">
+          <i data-lucide="zap" style="width:12px; color:var(--brand); fill:var(--brand)"></i>
+          <span style="font-weight:900; font-size:13px; color:var(--text-deep)">9,723</span>
+          <span style="font-size:9px; font-weight:800; color:var(--text-sub)">TOKENS</span>
+        </div>
+        <div style="font-size:10px; font-weight:900; color:#10b981; display:flex; align-items:center; gap:8px; background:#ecfdf5; padding:5px 12px; border-radius:10px">
+          <div style="width:5px; height:5px; border-radius:50%; background:#10b981; box-shadow:0 0 8px #10b981"></div> ENGINE READY
+        </div>
+      </header>
+
+      <div class="custom-scroll" style="flex:1; overflow-y:auto; padding:40px; display:flex; flex-direction:column; gap:40px">
+        <div style="align-self:flex-end; background:linear-gradient(135deg, var(--brand), #f26431); color:white; padding:16px 24px; border-radius:24px 24px 4px 24px; font-size:15px; font-weight:500; max-width:80%; box-shadow:0 10px 30px -10px rgba(255,107,53,0.3)">
+           帮我想想针对 20-40 岁宝妈的早餐预制菜选题。
+        </div>
+
+        <div style="display:flex; gap:16px; max-width:90%">
+          <div style="width:36px; height:36px; border-radius:12px; background:var(--bg-light); border:1px solid #edf2f7; display:flex; align-items:center; justify-content:center; flex-shrink:0"><i data-lucide="bot" style="width:18px; color:var(--text-sub)"></i></div>
+          <div class="ai-bubble shadow-sm">
+            <div class="ai-rich">
+              <p>（放下哄睡神器，眼睛一亮）来啦姐妹！这题我熟——毕竟我就是那个靠一盒冷冻烧麦在私域杀出重围的90后宝妈！✨</p>
+              <h2>用户思维逻辑链深度剖析</h2>
+              <p>核心痛点不是"没钱"，而是"既想给娃最好的，又想让自己多睡半小时"的<strong>心理博弈</strong>。</p>
+            </div>
+            <!-- 悬浮精炼按钮 -->
+            <div style="position:absolute; bottom:-18px; right:24px; display:flex; gap:8px">
+               <button style="background:white; border:1px solid #edf2f7; padding:8px 16px; border-radius:20px; font-size:11px; font-weight:800; color:#3b82f6; cursor:pointer; box-shadow:var(--shadow-soft); display:flex; align-items:center; gap:6px">
+                 <i data-lucide="edit-3" style="width:13px"></i> 引用至精炼台
+               </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部输入框 -->
+      <div style="padding:32px">
+        <div style="max-width:800px; margin:0 auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:24px; padding:8px; display:flex; align-items:center; box-shadow:var(--shadow-soft)">
+           <i data-lucide="paperclip" style="width:18px; color:var(--text-sub); margin-left:12px"></i>
+           <input type="text" placeholder="输入灵感或创作需求..." style="flex:1; border:none; background:transparent; outline:none; padding:0 20px; font-size:14px; font-weight:500">
+           <button style="background:var(--brand); color:white; border:none; padding:10px 24px; border-radius:18px; font-size:13px; font-weight:900; cursor:pointer; shadow:var(--shadow-btn)">立即生成</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- 3. 右侧：精炼与宝石灵感库 -->
+    <aside class="side-right">
+      <div style="height:45%; border-bottom:1px solid #f1f5f9; background:white; display:flex; flex-direction:column">
+        <header style="height:56px; padding:0 24px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #f8fafc">
+          <span style="font-weight:900; font-size:14px; color:var(--text-deep); display:flex; align-items:center; gap:8px"><i data-lucide="file-text" style="width:15px; color:#3b82f6"></i> 文案精炼平台</span>
+          <i data-lucide="maximize-2" style="width:14px; color:var(--text-sub)"></i>
+        </header>
+        <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; opacity:0.15">
+           <i data-lucide="edit-3" style="width:44px; margin-bottom:12px"></i>
+           <p style="font-size:11px; font-weight:900; letter-spacing:2px">WAITING FOR CONTENT</p>
+        </div>
+      </div>
+
+      <!-- 灵感库（按图重构） -->
+      <div style="flex:1; display:flex; flex-direction:column; overflow:hidden">
+        <header class="inspiration-header">
+          <div class="inspiration-header-title">
+            <span>灵感库</span>
+            <span class="inspiration-count-badge">{{ inspirations.length }}</span>
+          </div>
+          <button class="inspiration-add-btn">+ 记碎片</button>
+        </header>
+
+        <div class="custom-scroll" style="flex:1; overflow-y:auto; padding:12px 16px">
+          <div v-for="item in inspirations" :key="item.id" class="ins-card">
+            <div class="ins-card-body">
+              <div class="ins-dot" :style="{background: item.color}"></div>
+              <div class="ins-content">
+                <div class="ins-text">{{ item.text }}</div>
+                <div class="ins-meta">{{ item.time }} · {{ item.tag }}</div>
+              </div>
+            </div>
+            <i data-lucide="corner-down-left" class="ins-action" style="width:14px"></i>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    const { createApp, ref, onMounted } = Vue;
+    createApp({
+      setup() {
+        const keywords = ref(["宝妈觉醒者", "产品降维派", "实战派导师", "IP大脑"]);
+        const recentRecords = ref([
+          { id: 1, title: "关于早餐预制菜的 10 个钩子..." },
+          { id: 2, title: "小红书爆款仿写：母亲节文案" },
+          { id: 3, title: "自媒体起步避坑指南大纲" }
+        ]);
+        const inspirations = ref([
+          { id:1, text: "拒绝'高大上'，展示真实瑕疵才是 2026 的王道。", tag: "运营", time: "16:59", color: "#FF6B35" },
+          { id:2, text: "餐饮加盟选题：从回本周期倒推内容逻辑。", tag: "实战", time: "16:52", color: "#3b82f6" },
+          { id:3, text: "文案开头：'我摊牌了，这才是唯一的翻身机会'", tag: "文案", time: "16:45", color: "#10b981" },
+          { id:4, text: "AI 工具是死的，思路是活的。强调交付结果。", tag: "思路", time: "16:30", color: "#8b5cf6" },
+          { id:5, text: "每一个伤疤都是一个勋章，不要害怕分享失败。", tag: "心态", time: "16:15", color: "#ec4899" }
+        ]);
+
+        onMounted(() => { lucide.createIcons(); });
+        return { keywords, recentRecords, inspirations };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

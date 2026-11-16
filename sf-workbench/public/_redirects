@@ -1,0 +1,3 @@
+# Netlify 部署：API 代理 + SPA 回退
+/api/*  https://sourcefire.cn/api/:splat  200
+/*      /index.html   200

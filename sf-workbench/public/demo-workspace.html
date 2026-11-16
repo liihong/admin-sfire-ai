@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SourceFire AI - 极致协调工作台</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    .font-sans {
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
+
+    /* 灵感库单行精致条目 */
+    .inspiration-row {
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      background: #ffffff;
+      border: 1px solid #f1f5f9;
+    }
+    .inspiration-row:hover {
+      border-color: #ffe0d3;
+      background: #fffaf8;
+      box-shadow: 0 2px 8px rgba(255, 107, 53, 0.04);
+    }
+
+    /* 按钮静默状态 */
+    .action-group {
+      opacity: 0;
+      transition: all 0.2s ease;
+    }
+    .inspiration-row:hover .action-group {
+      opacity: 1;
+    }
+
+    /* 顶部资产组件 */
+    .token-widget {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: #f8fafc;
+      border: 1px solid #f1f5f9;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* 行业标签专属样式 */
+    .industry-tag {
+      background: rgba(59, 130, 246, 0.05);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+      color: #3b82f6;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 800;
+      letter-spacing: 0.025em;
+    }
+
+  </style>
+</head>
+<body class="bg-[#F1F5F9]/60 font-sans text-slate-800 flex items-center justify-center min-h-screen p-4">
+
+  <div id="app" class="w-full max-w-[1440px] h-[92vh] bg-white rounded-[28px] shadow-2xl flex overflow-hidden border border-slate-200/50">
+    
+    <!-- ========================================== -->
+    <!-- 栏目 1：左侧边栏 -->
+    <!-- ========================================== -->
+    <aside class="w-[260px] bg-[#F8FAFC] border-r border-slate-200 flex flex-col h-full shrink-0 z-20">
+      
+      <div class="pt-6 px-5 pb-2">
+        <button class="flex items-center gap-2 text-slate-400 hover:text-[#FF6B35] transition-all group active:scale-95">
+          <div class="flex items-center justify-center w-6 h-6 rounded-full bg-white border border-slate-200 shadow-sm group-hover:border-orange-200">
+            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          </div>
+          <span class="text-[12px] font-bold">返回</span>
+        </button>
+      </div>
+
+      <div class="p-4">
+        <!-- IP 资产卡片 -->
+        <div class="bg-white rounded-[20px] p-4 border border-slate-200/60 shadow-sm relative overflow-hidden group">
+          <div class="absolute -right-2 -top-2 w-12 h-12 bg-slate-50 rounded-full border border-slate-100 flex items-end justify-start p-2 opacity-50">
+             <i data-lucide="shield-check" class="w-3 h-3 text-emerald-500"></i>
+          </div>
+
+          <div class="flex items-center gap-2.5 mb-3">
+            <div class="relative">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-sm">顶</div>
+              <div class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white shadow-sm"></div>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[15px] font-black text-slate-800 truncate">顶妈</span>
+                <span class="industry-tag shrink-0">餐饮</span>
+              </div>
+              <span class="text-[9px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">Professional IP</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-1 border-t border-slate-50 pt-3">
+            <div v-for="tag in keywords" :key="tag" class="px-2 py-0.5 bg-slate-50 border border-slate-100 rounded text-[9px] font-bold text-slate-400 uppercase tracking-tighter hover:border-orange-200 hover:text-orange-500 transition-colors">
+              {{ tag }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 pb-2">
+        <button class="w-full flex items-center justify-center gap-2 py-2.5 bg-[#FF6B35] rounded-xl text-[13px] text-white font-bold hover:bg-[#E85D2A] transition-all active:scale-95 shadow-lg shadow-orange-500/20">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i> 新会话
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scrollbar px-3 mt-2 space-y-1">
+        <div class="px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">最近创作</div>
+        <div v-for="i in 2" :key="i" class="w-full flex items-center gap-2.5 px-3 py-2 text-slate-500 hover:bg-white hover:shadow-sm rounded-xl text-[12px] font-medium transition-all cursor-pointer truncate">
+          <i data-lucide="message-square" class="w-3.5 h-3.5 opacity-30"></i>
+          脚本生成记录...
+        </div>
+      </div>
+
+      <div class="p-4 mt-auto">
+        <div class="flex items-center gap-3 p-3 bg-white border border-slate-100 rounded-2xl shadow-sm">
+          <img src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix" class="w-8 h-8 rounded-lg bg-slate-100">
+          <div class="flex-1 min-w-0">
+            <div class="text-[12px] font-bold text-slate-800 truncate">隔壁老陈</div>
+            <div class="text-[8px] text-[#B48100] font-black uppercase">SVIP Member</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ========================================== -->
+    <!-- 栏目 2：主对话区 -->
+    <!-- ========================================== -->
+    <main class="flex-1 bg-white flex flex-col relative min-w-[500px]">
+      <header class="h-14 border-b border-slate-100 flex items-center px-6 justify-between shrink-0">
+        <div class="token-widget">
+          <i data-lucide="zap" class="w-3 h-3 text-orange-500 fill-orange-500"></i>
+          <span class="text-[12px] font-black text-slate-700 tabular-nums">9,723</span>
+          <span class="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">tokens</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-[10px] font-bold text-emerald-500">
+          <div class="w-1 h-1 bg-emerald-500 rounded-full animate-pulse"></div> ENGINE READY
+        </div>
+      </header>
+
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-10 flex flex-col items-center justify-center opacity-20">
+        <h1 class="text-[48px] font-black text-slate-900 tracking-tighter italic">SOURCEFIRE</h1>
+        <p class="text-[10px] font-bold uppercase tracking-[0.5em] text-slate-400">Professional AI Engine</p>
+      </div>
+
+      <div class="p-8 shrink-0">
+        <div class="max-w-[760px] mx-auto bg-slate-50 border border-slate-200 rounded-[24px] p-1.5 flex items-center shadow-lg focus-within:bg-white transition-all">
+          <input type="text" placeholder="输入灵感或创作需求..." class="flex-1 bg-transparent border-none outline-none px-6 text-sm text-slate-700 font-medium"/>
+          <button class="bg-[#FF6B35] text-white px-6 py-2.5 rounded-[18px] text-[13px] font-black shadow-lg shadow-orange-500/30 active:scale-95 transition-all">立即生成</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- 栏目 3：右侧工作台 -->
+    <!-- ========================================== -->
+    <aside class="w-[380px] bg-[#F8FAFC] border-l border-slate-200 flex flex-col h-full shrink-0 z-20">
+      
+      <!-- A. 文案精炼 -->
+      <div class="flex flex-col h-[45%] border-b border-slate-200 bg-white">
+        <header class="h-12 px-6 flex items-center justify-between shrink-0 border-b border-slate-100">
+          <span class="font-black text-[13px] text-slate-900 tracking-tight flex items-center gap-2">
+             <i data-lucide="edit-3" class="w-4 h-4 text-blue-500"></i> 文案精炼
+          </span>
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-slate-300"></i>
+        </header>
+        <div class="flex-1 flex flex-col items-center justify-center p-8 opacity-20 text-center">
+          <i data-lucide="file-text" class="w-8 h-8 text-slate-400 mb-2"></i>
+          <p class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Waiting for content</p>
+        </div>
+      </div>
+
+      <!-- B. 灵感库 -->
+      <div class="flex-1 flex flex-col overflow-hidden">
+        <header class="h-12 px-6 flex items-center justify-between shrink-0 bg-slate-50/50 backdrop-blur-md">
+          <div class="flex items-center gap-2">
+            <span class="font-black text-[13px] text-slate-800 tracking-tight">灵感库</span>
+            <span class="px-1.5 py-0.5 bg-slate-200/60 rounded text-[9px] font-black text-slate-500">{{ inspirations.length }}</span>
+          </div>
+          <button class="text-[11px] font-black text-[#FF6B35] hover:bg-orange-50 px-2 py-1 rounded flex items-center gap-1 transition-all active:scale-95">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> 记碎片
+          </button>
+        </header>
+
+        <div class="flex-1 overflow-y-auto custom-scrollbar px-4 py-2 space-y-1.5">
+          <div 
+            v-for="item in inspirations" 
+            :key="item.id" 
+            class="inspiration-row group px-4 py-3 rounded-[14px] flex items-center justify-between gap-4"
+          >
+            <div class="flex-1 min-w-0">
+              <p class="text-[12px] font-bold text-slate-700 truncate tracking-tight">
+                {{ item.text }}
+              </p>
+              <div class="flex items-center gap-2 mt-0.5">
+                <span :class="item.tagStyle" class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded tracking-tighter">
+                  {{ item.tag }}
+                </span>
+                <span class="text-[9px] text-slate-400 font-bold tabular-nums opacity-60">{{ item.time }}</span>
+              </div>
+            </div>
+            <div class="action-group flex items-center gap-1 shrink-0">
+              <button @click="fillToInput(item.text)" class="p-1.5 bg-orange-50 text-[#FF6B35] rounded-lg hover:bg-[#FF6B35] hover:text-white transition-all shadow-sm">
+                <i data-lucide="corner-down-left" class="w-3.5 h-3.5"></i>
+              </button>
+              <button @click="deleteInspiration(item.id)" class="p-1.5 bg-slate-50 text-slate-400 rounded-lg hover:bg-red-50 hover:text-red-500 transition-all shadow-sm">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    const { createApp, ref, onMounted } = Vue;
+
+    createApp({
+      setup() {
+        const keywords = ref(["宝妈觉醒者", "产品降维者", "实战赋能者", "社区引领者"]);
+        
+        const inspirations = ref([
+          { id: 1, text: "2026年以后做自媒体，最不值钱的就是'高大上'，用户想看的是真实的瑕疵。", tag: "运营脑洞", time: "16:59", tagStyle: "bg-orange-50 text-orange-600 border border-orange-100/50" },
+          { id: 2, text: "针对餐饮加盟，应该从'回本周期'倒推内容，而不是吹品牌有多大。", tag: "实战技巧", time: "16:52", tagStyle: "bg-blue-50 text-blue-600 border border-blue-100/50" },
+          { id: 3, text: "顶个你，弟中弟。这段文案的开头可以用'我摊牌了'...", tag: "文案碎片", time: "16:45", tagStyle: "bg-emerald-50 text-emerald-600 border border-emerald-100/50" }
+        ]);
+
+        const deleteInspiration = (id) => {
+          inspirations.value = inspirations.value.filter(i => i.id !== id);
+        };
+
+        const fillToInput = (text) => {
+          alert(`已填入: ${text.substring(0, 10)}...`);
+        };
+
+        onMounted(() => { lucide.createIcons(); });
+
+        return { keywords, inspirations, deleteInspiration, fillToInput };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+/* 全局字体统一配置（字节跳动国内镜像，避免 Google 域名加载缓慢） */
+@import url('https://fonts.bytedance.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  /* 西文首选 Plus Jakarta Sans，中文首选苹方，依次回退 MiSans、微软雅黑 UI、sans-serif */
+  --font-main: 'Plus Jakarta Sans', 'PingFang SC', 'MiSans', 'Microsoft YaHei UI', sans-serif;
+  --el-font-family: var(--font-main);
+
+  /* 主题色：橙色 #ff6b3d，覆盖 Element Plus 默认蓝色 */
+  --el-color-primary: #ff6b3d;
+  --el-color-primary-rgb: 255, 107, 61;
+  --el-color-primary-light-3: #ff8b64;
+  --el-color-primary-light-5: #ffa78a;
+  --el-color-primary-light-7: #ffc3b0;
+  --el-color-primary-light-8: #ffd2c4;
+  --el-color-primary-light-9: #ffe1d8;
+  --el-color-primary-dark-2: #e55a2b;
+}
+
+html {
+  font-family: var(--font-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body,
+#app,
+body *,
+input,
+button,
+textarea,
+select,
+.el-button,
+.el-input__wrapper,
+.el-select__wrapper,
+.el-dropdown-menu,
+.el-dropdown-menu__item,
+.el-message-box,
+.el-tag,
+.el-pagination,
+.el-table,
+.el-dialog__header,
+.el-dialog__body,
+.el-form-item__label,
+.el-menu,
+.el-menu-item {
+  font-family: var(--font-main) !important;
+}
+
+body {
+  font-family: var(--font-main);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 导航与侧边栏：字重 600 (Semi-Bold)，提升视觉稳重感 */
+.sidebar,
+.sidebar * {
+  font-family: var(--font-main) !important;
+}
+
+.sidebar .nav-item,
+.sidebar .section-title {
+  font-weight: 600;
+}
+
+/* 大标题与核心数据：字重 800 (Extra-Bold)，letter-spacing -0.02em 增强高端感 */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.stat-value,
+.kpi-value {
+  font-family: var(--font-main) !important;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* 灵感捕捉舱弹窗遮罩 */
+.inspiration-modal-overlay {
+  background: rgba(15, 23, 42, 0.4) !important;
+  backdrop-filter: blur(8px);
+}
+
+/* 用户菜单下拉 - 与顶部栏一致的 UI 样式 */
+.user-menu-dropdown .el-dropdown-menu {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08) !important;
+  padding: 6px 0 !important;
+}
+
+.user-menu-dropdown .el-dropdown-menu__item {
+  color: #475569 !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  padding: 10px 16px !important;
+}
+
+.user-menu-dropdown .el-dropdown-menu__item:hover,
+.user-menu-dropdown .el-dropdown-menu__item:focus {
+  background: #f8fafc !important;
+  color: #1e293b !important;
+}
+
+.user-menu-dropdown .el-dropdown-menu__item .el-icon {
+  color: #64748b !important;
+  margin-right: 8px !important;
+}
+
+.user-menu-dropdown .el-dropdown-menu__item:hover .el-icon,
+.user-menu-dropdown .el-dropdown-menu__item:focus .el-icon {
+  color: #475569 !important;
+}
+
+.user-menu-dropdown .el-dropdown-menu__item--divided {
+  border-top-color: #f1f5f9 !important;
+}
+
+/* 深色模式 */
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu {
+  background: #1a1d29 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item {
+  color: #94a3b8 !important;
+}
+
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item:hover,
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item:focus {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #f1f5f9 !important;
+}
+
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item .el-icon {
+  color: #94a3b8 !important;
+}
+
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item:hover .el-icon,
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item:focus .el-icon {
+  color: #e2e8f0 !important;
+}
+
+[data-theme='dark'] .user-menu-dropdown .el-dropdown-menu__item--divided {
+  border-top-color: rgba(255, 255, 255, 0.06) !important;
+}
