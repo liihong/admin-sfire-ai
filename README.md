@@ -29,15 +29,6 @@ cd miniprogram
 npm run dev:mp-weixin
 ```
 
-### `dingma`
-
-顶妈 AI 营销大师小程序，同样是 uni-app，和火源主小程序分开维护。
-
-```bash
-cd dingma
-npm run dev:mp-weixin
-```
-
 ### `deploy`
 
 线上部署配置：Nginx、systemd 服务，以及首次部署和日常更新脚本。日常更新：
@@ -50,7 +41,7 @@ sudo bash deploy/deploy.sh [backend|frontend|all]
 
 ### `docs`
 
-跨子项目的方案文档。目前主要是顶妈知识库方案（`docs/plans`、`docs/dingma`）。某个端自己的说明仍放在该目录的 `README` 或 `docs` 里。
+跨子项目的方案文档。目前主要是顶妈知识库方案（`docs/plans`、`docs/dingma`）。顶妈小程序本体已迁到 [liihong/dingma](https://github.com/liihong/dingma)。本仓库仍保留顶妈后端接口：C 端 `/api/v1/client/dingma`，管理端 `/api/v1/admin/dingma`。
 
 ## 根目录其他文件
 
