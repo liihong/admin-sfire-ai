@@ -21,18 +21,22 @@ GIT_BRANCH="main"
 # 方式3: 使用 GitHub/GitLab Personal Access Token
 
 # ==================== 域名配置 ====================
-# 主域名（例如: example.com）
+# 主域名（管理后台：https://sourcefire.cn/sfire-admin/#/login）
 DOMAIN="sourcefire.cn"
 # 是否包含 www 子域名
 INCLUDE_WWW=true
+# C 端工作台域名（https://ai.sourcefire.cn/）
+CLIENT_DOMAIN="ai.sourcefire.cn"
 
 # ==================== 项目路径配置 ====================
 # 项目部署路径
 PROJECT_DIR="/var/www/sfire-admin"
 # 后端目录
 BACKEND_DIR="$PROJECT_DIR/backend"
-# 前端目录
+# C 端工作台源码（frontend）
 FRONTEND_DIR="$PROJECT_DIR/frontend"
+# B 端管理后台源码（admin-frontend）
+ADMIN_FRONTEND_DIR="$PROJECT_DIR/admin-frontend"
 
 # ==================== 数据库配置 ====================
 # MySQL root 密码（首次安装 MySQL 时设置）
@@ -59,8 +63,10 @@ JWT_SECRET_KEY=""
 APP_SECRET_KEY=""
 
 # ==================== 前端配置 ====================
-# 前端构建输出目录
-FRONTEND_DIST_DIR="/var/www/html/sfire-admin"
+# C 端工作台构建输出目录（Nginx root，对应 https://ai.sourcefire.cn/）
+FRONTEND_DIST_DIR="/var/www/html/ai"
+# B 端管理后台构建输出目录（Nginx /sfire-admin，对应 https://sourcefire.cn/sfire-admin/#/login）
+ADMIN_FRONTEND_DIST_DIR="/var/www/html/sfire-admin"
 
 # ==================== SSL 证书配置 ====================
 # 是否自动申请 SSL 证书（需要域名已解析）

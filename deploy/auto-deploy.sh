@@ -371,11 +371,14 @@ setup_backend() {
         
         sed -i "s|JWT_SECRET_KEY=.*|JWT_SECRET_KEY=$JWT_SECRET_KEY|" .env
         
-        # 配置 CORS
+        # 配置 CORS（管理后台主域 + C 端工作台域名）
         if [ -n "$DOMAIN" ]; then
             CORS_ORIGINS="[\"https://$DOMAIN\""
             if [ "$INCLUDE_WWW" = "true" ]; then
                 CORS_ORIGINS="$CORS_ORIGINS,\"https://www.$DOMAIN\""
+            fi
+            if [ -n "$CLIENT_DOMAIN" ]; then
+                CORS_ORIGINS="$CORS_ORIGINS,\"https://$CLIENT_DOMAIN\""
             fi
             CORS_ORIGINS="$CORS_ORIGINS]"
             sed -i "s|CORS_ORIGINS=.*|CORS_ORIGINS=$CORS_ORIGINS|" .env
@@ -423,40 +426,56 @@ setup_backend() {
     fi
 }
 
-# 配置前端
-setup_frontend() {
-    log_step "配置前端服务"
-    
-    cd "$FRONTEND_DIR"
-    
-    # 安装依赖
+# 构建并同步静态前端
+# 参数: 名称 源码目录 部署目录 构建命令
+setup_static_frontend() {
+    local name="$1"
+    local src_dir="$2"
+    local dist_dir="$3"
+    shift 3
+
+    if [ ! -d "$src_dir" ]; then
+        log_error "${name} 目录不存在: $src_dir"
+        exit 1
+    fi
+
+    cd "$src_dir"
+
     if [ ! -d "node_modules" ]; then
-        log_info "安装 Node.js 依赖"
+        log_info "安装 ${name} Node.js 依赖"
         pnpm install
     fi
-    
-    # 配置生产环境变量
+
     if [ ! -f ".env.production" ]; then
-        log_info "配置生产环境变量"
-        if [ -f ".env.production.example" ]; then
-            cp .env.production.example .env.production
-        else
-            cat > .env.production <<EOF
-# 生产环境：空则请求同源 /api，需 nginx 把 /api 代理到后端
-VITE_API_BASE_URL=
-EOF
-        fi
+        log_warn "${src_dir}/.env.production 不存在，请确认生产环境变量已配置"
     fi
-    
-    # 构建项目
-    log_info "构建前端项目"
-    pnpm build
-    
-    # 部署到 Nginx 目录
-    log_info "部署前端文件"
-    mkdir -p "$FRONTEND_DIST_DIR"
-    cp -r dist/* "$FRONTEND_DIST_DIR/"
-    chown -R www-data:www-data "$FRONTEND_DIST_DIR"
+
+    log_info "构建 ${name}: $*"
+    if ! "$@"; then
+        log_error "${name} 构建失败"
+        exit 1
+    fi
+
+    mkdir -p "$dist_dir"
+    rm -rf "${dist_dir:?}/"*
+    cp -r dist/. "$dist_dir/"
+    chown -R www-data:www-data "$dist_dir"
+}
+
+# 配置管理后台（https://sourcefire.cn/sfire-admin/#/login）
+setup_admin_frontend() {
+    log_step "配置管理后台（admin-frontend）"
+    ADMIN_FRONTEND_DIR="${ADMIN_FRONTEND_DIR:-$PROJECT_DIR/admin-frontend}"
+    ADMIN_FRONTEND_DIST_DIR="${ADMIN_FRONTEND_DIST_DIR:-/var/www/html/sfire-admin}"
+    setup_static_frontend "管理后台" "$ADMIN_FRONTEND_DIR" "$ADMIN_FRONTEND_DIST_DIR" pnpm build:pro
+}
+
+# 配置 C 端工作台（https://ai.sourcefire.cn/）
+setup_client_frontend() {
+    log_step "配置 C 端工作台（frontend）"
+    FRONTEND_DIR="${FRONTEND_DIR:-$PROJECT_DIR/frontend}"
+    FRONTEND_DIST_DIR="${FRONTEND_DIST_DIR:-/var/www/html/ai}"
+    setup_static_frontend "C 端工作台" "$FRONTEND_DIR" "$FRONTEND_DIST_DIR" pnpm build
 }
 
 # 配置 systemd 服务
@@ -520,8 +539,11 @@ setup_nginx() {
             sed -i "s/listen 443/listen 80/" "$NGINX_CONF"
         fi
         
-        # 替换路径
-        sed -i "s|/var/www/html/sfire-admin|$FRONTEND_DIST_DIR|g" "$NGINX_CONF"
+        # 替换静态资源路径（管理后台 /sfire-admin，C 端 /var/www/html/ai）
+        ADMIN_FRONTEND_DIST_DIR="${ADMIN_FRONTEND_DIST_DIR:-/var/www/html/sfire-admin}"
+        FRONTEND_DIST_DIR="${FRONTEND_DIST_DIR:-/var/www/html/ai}"
+        sed -i "s|/var/www/html/sfire-admin|$ADMIN_FRONTEND_DIST_DIR|g" "$NGINX_CONF"
+        sed -i "s|/var/www/html/ai|$FRONTEND_DIST_DIR|g" "$NGINX_CONF"
         sed -i "s|127.0.0.1:8000|127.0.0.1:$BACKEND_PORT|g" "$NGINX_CONF"
         
         # 启用配置
@@ -600,7 +622,8 @@ main() {
     # 部署项目
     clone_project
     setup_backend
-    setup_frontend
+    setup_admin_frontend
+    setup_client_frontend
     
     # 配置服务
     setup_systemd_service
@@ -616,7 +639,8 @@ main() {
     echo "  项目路径: $PROJECT_DIR"
     echo "  后端服务: http://127.0.0.1:$BACKEND_PORT"
     if [ -n "$DOMAIN" ]; then
-        echo "  访问地址: https://$DOMAIN"
+        echo "  管理后台: https://$DOMAIN/sfire-admin/#/login"
+        echo "  C 端工作台: https://${CLIENT_DOMAIN:-ai.$DOMAIN}/"
     else
         echo "  访问地址: http://$SERVER_IP"
     fi
@@ -631,7 +655,7 @@ main() {
     echo ""
     log_warn "重要提醒:"
     echo "  1. 请检查后端 .env 文件，确保所有配置正确"
-    echo "  2. 请检查前端 .env.production 文件"
+    echo "  2. 请检查 admin-frontend/.env.production 与 frontend/.env.production"
     echo "  3. 确保阿里云安全组已开放 22, 80, 443 端口"
     echo "  4. 如果使用域名，确保 DNS 解析已生效"
     echo ""

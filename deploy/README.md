@@ -35,7 +35,7 @@
   - 自动拉取最新代码
   - 支持单独部署后端或前端
   - 适用于日常更新部署
-  - 使用方法: `sudo bash deploy/deploy.sh [backend|frontend|all]`
+  - 使用方法: `sudo bash deploy/deploy.sh [backend|frontend|admin|all]`
   - 详细说明: [DEPLOY_UPDATE.md](DEPLOY_UPDATE.md)
 
 - **quick-deploy.sh** - 快速部署脚本（交互式）
@@ -110,29 +110,35 @@ sudo systemctl enable sfire-admin-api
 sudo systemctl start sfire-admin-api
 ```
 
-#### 2. 部署前端
+#### 2. 部署管理后台（https://sourcefire.cn/sfire-admin/#/login）
 
 ```bash
-# 进入前端目录
-cd /var/www/sfire-admin/frontend
-
-# 安装依赖
+cd /var/www/sfire-admin/admin-frontend
 pnpm install
-
-# 配置生产环境变量
-cp .env.production.example .env.production
-vim .env.production  # 编辑配置
-
-# 构建项目
-pnpm build
-
-# 部署到 Nginx
+pnpm build:pro
 sudo mkdir -p /var/www/html/sfire-admin
+sudo rm -rf /var/www/html/sfire-admin/*
 sudo cp -r dist/* /var/www/html/sfire-admin/
 sudo chown -R www-data:www-data /var/www/html/sfire-admin
 ```
 
-#### 3. 配置 Nginx
+`admin-frontend/.env.production` 需设置 `VITE_PUBLIC_PATH=/sfire-admin/`、`VITE_ROUTER_MODE=hash`、`VITE_API_URL=/api`。
+
+#### 3. 部署 C 端工作台（https://ai.sourcefire.cn/）
+
+```bash
+cd /var/www/sfire-admin/frontend
+pnpm install
+pnpm build
+sudo mkdir -p /var/www/html/ai
+sudo rm -rf /var/www/html/ai/*
+sudo cp -r dist/* /var/www/html/ai/
+sudo chown -R www-data:www-data /var/www/html/ai
+```
+
+`frontend/.env.production` 把 `VITE_API_BASE_URL` 留空，请求走同源 `/api`。
+
+#### 4. 配置 Nginx
 
 ```bash
 # 复制 Nginx 配置
@@ -151,7 +157,7 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-#### 4. 配置 SSL（可选但推荐）
+#### 5. 配置 SSL（可选但推荐）
 
 ```bash
 # 安装 Certbot
@@ -176,7 +182,7 @@ sudo certbot --nginx -d your-domain.com -d www.your-domain.com
 编辑 `/etc/nginx/sites-available/sfire-admin`，修改：
 
 - `server_name`: 你的域名
-- `root`: 前端静态文件路径
+- `root` / `alias`: 管理后台 `/var/www/html/sfire-admin`，C 端 `/var/www/html/ai`
 - `ssl_certificate`: SSL 证书路径（如果使用 HTTPS）
 - `proxy_pass`: 后端服务地址（默认 http://127.0.0.1:8000）
 
@@ -190,10 +196,15 @@ sudo certbot --nginx -d your-domain.com -d www.your-domain.com
 - `SECRET_KEY`: 应用密钥（必须修改）
 - `CORS_ORIGINS`: 允许的跨域域名
 
-#### 前端 (.env.production)
+#### 管理后台 (admin-frontend/.env.production)
 
-- `VITE_API_URL`: API 地址（如果使用 Nginx 代理，设置为 `/api`）
-- `VITE_PUBLIC_PATH`: 公共基础路径（设置为 `/sfire-admin`，因为后台管理系统部署在 `/sfire-admin` 路径下）
+- `VITE_API_URL`: `/api`（由 Nginx 反代到后端）
+- `VITE_PUBLIC_PATH`: `/sfire-admin/`
+- `VITE_ROUTER_MODE`: `hash`（线上地址带 `#/login`）
+
+#### C 端工作台 (frontend/.env.production)
+
+- `VITE_API_BASE_URL`: 留空，请求 `https://ai.sourcefire.cn/api`
 
 ## 📝 常用命令
 
@@ -233,7 +244,8 @@ sudo bash deploy/deploy.sh
 
 # 或单独部署
 sudo bash deploy/deploy.sh backend   # 仅更新后端
-sudo bash deploy/deploy.sh frontend  # 仅更新前端
+sudo bash deploy/deploy.sh frontend  # 仅更新 C 端工作台
+sudo bash deploy/deploy.sh admin     # 仅更新管理后台
 
 # 不拉取代码，直接部署
 sudo bash deploy/deploy.sh all --no-pull
@@ -249,12 +261,17 @@ source venv/bin/activate
 pip install -r requirements.txt
 sudo systemctl restart sfire-admin-api
 
-# 更新前端
+# 更新管理后台
+cd /var/www/sfire-admin/admin-frontend
+pnpm install
+pnpm build:pro
+sudo cp -r dist/* /var/www/html/sfire-admin/
+
+# 更新 C 端工作台
 cd /var/www/sfire-admin/frontend
-git pull
 pnpm install
 pnpm build
-sudo cp -r dist/* /var/www/html/sfire-admin/
+sudo cp -r dist/* /var/www/html/ai/
 sudo systemctl reload nginx
 ```
 
@@ -278,7 +295,8 @@ sudo systemctl reload nginx
 ### 3. 前端页面空白
 
 检查：
-- 前端文件是否正确部署到 `/var/www/html/sfire-admin`
+- 管理后台是否部署到 `/var/www/html/sfire-admin`
+- C 端工作台是否部署到 `/var/www/html/ai`
 - Nginx 配置中的 root 路径是否正确
 - 浏览器控制台是否有错误
 - API 地址配置是否正确

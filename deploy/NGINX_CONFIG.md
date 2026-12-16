@@ -2,25 +2,33 @@
 
 ## 配置概述
 
-本项目的 Nginx 配置将后台管理系统部署在 `/sfire-admin` 路径下，根路径 `/` 保留给未来的官网使用。
+本项目 Nginx 同时托管两个站点：管理后台走主域子路径，C 端工作台走独立子域。
 
 ## 访问地址
 
-- **后台管理系统**: `https://your-domain.com/sfire-admin` 或 `http://your-ip/sfire-admin`
-- **API 接口**: `https://your-domain.com/api` 或 `http://your-ip/api`
-- **根路径**: `https://your-domain.com/` （保留给未来官网）
+- **管理后台**: `https://sourcefire.cn/sfire-admin/#/login`（静态目录 `/var/www/html/sfire-admin`，源码 `admin-frontend`）
+- **C 端工作台**: `https://ai.sourcefire.cn/`（静态目录 `/var/www/html/ai`，源码 `frontend`）
+- **API 接口**: 两个站点各自的 `/api` 都反代到本机 FastAPI `127.0.0.1:8000`
 
 ## 前端配置要求
 
 **重要：** 在部署前端之前，必须确保 `.env.production` 文件中设置了正确的 `VITE_PUBLIC_PATH`：
 
+管理后台 `admin-frontend/.env.production`：
+
 ```bash
-# .env.production
-VITE_PUBLIC_PATH=/sfire-admin
+VITE_PUBLIC_PATH=/sfire-admin/
+VITE_ROUTER_MODE=hash
 VITE_API_URL=/api
 ```
 
-如果不设置 `VITE_PUBLIC_PATH=/sfire-admin`，前端构建后的资源路径会不正确，导致页面无法正常加载。
+C 端工作台 `frontend/.env.production`：
+
+```bash
+VITE_API_BASE_URL=
+```
+
+如果不设置管理后台的 `VITE_PUBLIC_PATH=/sfire-admin/`，资源路径会不正确，页面无法正常加载。
 
 ## 配置结构
 
@@ -63,27 +71,24 @@ location /api {
 
 ## 部署步骤
 
-1. **配置前端环境变量**
+1. **配置环境变量**
 
-   编辑 `frontend/.env.production`：
-   ```bash
-   VITE_PUBLIC_PATH=/sfire-admin
-   VITE_API_URL=/api
-   ```
+   管理后台见上文 `admin-frontend/.env.production`；C 端见 `frontend/.env.production`。
 
-2. **构建前端**
+2. **构建并部署**
+
+   推荐使用 `sudo bash deploy/deploy.sh [admin|frontend|all]`。手动部署：
 
    ```bash
-   cd frontend
-   pnpm build
-   ```
-
-3. **部署到服务器**
-
-   ```bash
+   # 管理后台
+   cd admin-frontend && pnpm build:pro
    sudo mkdir -p /var/www/html/sfire-admin
    sudo cp -r dist/* /var/www/html/sfire-admin/
-   sudo chown -R www-data:www-data /var/www/html/sfire-admin
+
+   # C 端工作台
+   cd frontend && pnpm build
+   sudo mkdir -p /var/www/html/ai
+   sudo cp -r dist/* /var/www/html/ai/
    ```
 
 4. **配置 Nginx**
@@ -101,7 +106,7 @@ location /api {
 
 **原因**: `VITE_PUBLIC_PATH` 未正确设置
 
-**解决**: 确保 `.env.production` 中 `VITE_PUBLIC_PATH=/sfire-admin`
+**解决**: 确保 `admin-frontend/.env.production` 中 `VITE_PUBLIC_PATH=/sfire-admin/`
 
 ### 2. 静态资源 404
 
@@ -136,12 +141,10 @@ location / {
 }
 ```
 
-这样：
-- 官网访问: `https://your-domain.com/`
-- 后台管理: `https://your-domain.com/sfire-admin`
-- API 接口: `https://your-domain.com/api`
-
-三个路径互不干扰。
+线上实际拆分：
+- 管理后台: `https://sourcefire.cn/sfire-admin/#/login`
+- C 端工作台: `https://ai.sourcefire.cn/`
+- API: 两个域名下的 `/api` 都转到同一套后端
 
 
 

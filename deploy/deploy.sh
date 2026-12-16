@@ -1,8 +1,12 @@
 #!/bin/bash
 
-# SFire Admin 更新部署脚本
-# 使用方法: bash deploy/deploy.sh [backend|frontend|all]
+# SFire 更新部署脚本
+# 使用方法: bash deploy/deploy.sh [backend|frontend|admin|all] [--no-pull]
 # 功能：拉取最新代码、更新依赖、重新构建、重启服务
+#
+# 站点：
+#   管理后台  https://sourcefire.cn/sfire-admin/#/login  ← admin-frontend
+#   C 端工作台 https://ai.sourcefire.cn/                  ← frontend
 
 set -e
 
@@ -36,6 +40,17 @@ log_step() {
     echo -e "${BLUE}========================================${NC}\n"
 }
 
+print_usage() {
+    echo "使用方法: $0 [backend|frontend|admin|all] [--no-pull]"
+    echo ""
+    echo "参数说明:"
+    echo "  backend    - 仅部署后端"
+    echo "  frontend   - 仅部署 C 端工作台（https://ai.sourcefire.cn/）"
+    echo "  admin      - 仅部署管理后台（https://sourcefire.cn/sfire-admin/#/login）"
+    echo "  all        - 部署后端 + 管理后台 + C 端（默认）"
+    echo "  --no-pull  - 不拉取最新代码"
+}
+
 # 加载配置文件
 load_config() {
     if [ ! -f "${CONFIG_FILE}" ]; then
@@ -43,89 +58,85 @@ load_config() {
         log_info "请先创建并配置 ${CONFIG_FILE}"
         exit 1
     fi
-    
+
     log_info "加载配置文件: ${CONFIG_FILE}"
+    # shellcheck source=/dev/null
     source "${CONFIG_FILE}"
-    
-    # 设置变量
+
     PROJECT_DIR="${PROJECT_DIR:-/var/www/sfire-admin}"
     BACKEND_DIR="${BACKEND_DIR:-${PROJECT_DIR}/backend}"
     FRONTEND_DIR="${FRONTEND_DIR:-${PROJECT_DIR}/frontend}"
-    FRONTEND_DIST_DIR="${FRONTEND_DIST_DIR:-/var/www/html/sfire-admin}"
+    ADMIN_FRONTEND_DIR="${ADMIN_FRONTEND_DIR:-${PROJECT_DIR}/admin-frontend}"
+    FRONTEND_DIST_DIR="${FRONTEND_DIST_DIR:-/var/www/html/ai}"
+    ADMIN_FRONTEND_DIST_DIR="${ADMIN_FRONTEND_DIST_DIR:-/var/www/html/sfire-admin}"
     SERVICE_NAME="sfire-admin-api"
     GIT_BRANCH="${GIT_BRANCH:-main}"
+    DOMAIN="${DOMAIN:-sourcefire.cn}"
+    CLIENT_DOMAIN="${CLIENT_DOMAIN:-ai.sourcefire.cn}"
 }
 
 # 拉取最新代码
 pull_code() {
     log_step "拉取最新代码"
-    
+
     if [ ! -d "${PROJECT_DIR}" ]; then
         log_error "项目目录不存在: ${PROJECT_DIR}"
         exit 1
     fi
-    
+
     cd "${PROJECT_DIR}"
-    
-    # 检查是否为 git 仓库
+
     if [ ! -d ".git" ]; then
         log_error "不是 Git 仓库，无法拉取代码"
         exit 1
     fi
-    
+
     log_info "当前分支: $(git branch --show-current)"
     log_info "拉取最新代码..."
-    
-    # 保存当前更改（如果有）
+
     if ! git diff-index --quiet HEAD --; then
         log_warn "检测到未提交的更改，正在暂存..."
         git stash
     fi
-    
-    # 拉取最新代码
+
     git fetch origin
     git checkout "${GIT_BRANCH}"
     git pull origin "${GIT_BRANCH}" || {
         log_error "拉取代码失败"
         exit 1
     }
-    
+
     log_info "代码更新完成"
 }
 
 # 部署后端
 deploy_backend() {
     log_step "部署后端服务"
-    
+
     cd "${BACKEND_DIR}"
-    
-    # 检查虚拟环境
+
     if [ ! -d "venv" ]; then
         log_warn "虚拟环境不存在，正在创建..."
         python3.12 -m venv venv
     fi
-    
-    # 激活虚拟环境并安装依赖
+
     log_info "更新依赖..."
+    # shellcheck source=/dev/null
     source venv/bin/activate
     pip install --upgrade pip
     pip install -r requirements.txt
-    
-    # 检查 .env 文件
+
     if [ ! -f ".env" ]; then
         log_error ".env 文件不存在，请先配置环境变量"
         exit 1
     fi
-    
-    # 重启服务
+
     log_info "重启服务..."
     systemctl daemon-reload
     systemctl restart "${SERVICE_NAME}"
-    
-    # 等待服务启动
+
     sleep 2
-    
-    # 检查服务状态
+
     if systemctl is-active --quiet "${SERVICE_NAME}"; then
         log_info "后端服务启动成功"
     else
@@ -135,13 +146,33 @@ deploy_backend() {
     fi
 }
 
-# 部署前端
-deploy_frontend() {
-    log_step "部署前端服务"
-    
-    cd "${FRONTEND_DIR}"
-    
-    # 检查 node_modules
+# 同步 dist 到 Nginx 目录（先清空旧产物，避免残留 hash 文件）
+sync_dist() {
+    local dist_dir="$1"
+
+    mkdir -p "${dist_dir}"
+    rm -rf "${dist_dir:?}/"*
+    cp -r dist/. "${dist_dir}/"
+    chown -R www-data:www-data "${dist_dir}"
+}
+
+# 构建并同步静态前端
+# 参数: 名称 源码目录 部署目录 构建命令...
+deploy_static_frontend() {
+    local name="$1"
+    local src_dir="$2"
+    local dist_dir="$3"
+    shift 3
+
+    log_step "部署${name}"
+
+    if [ ! -d "${src_dir}" ]; then
+        log_error "${name} 目录不存在: ${src_dir}"
+        exit 1
+    fi
+
+    cd "${src_dir}"
+
     if [ ! -d "node_modules" ]; then
         log_warn "node_modules 不存在，正在安装依赖..."
         pnpm install
@@ -149,33 +180,49 @@ deploy_frontend() {
         log_info "更新依赖..."
         pnpm install
     fi
-    
-    # 检查 .env.production
+
     if [ ! -f ".env.production" ]; then
-        log_error ".env.production 文件不存在，请先配置"
+        log_error "${src_dir}/.env.production 不存在，请先配置"
         exit 1
     fi
-    
-    # 构建项目
-    log_info "构建前端项目..."
-    if ! pnpm build; then
-        log_error "前端构建失败"
+
+    log_info "构建 ${name}: $*"
+    if ! "$@"; then
+        log_error "${name} 构建失败"
         exit 1
     fi
-    
-    # 复制到 Nginx 目录
-    log_info "部署前端文件到 Nginx 目录..."
-    mkdir -p "${FRONTEND_DIST_DIR}"
-    cp -r dist/* "${FRONTEND_DIST_DIR}/"
-    
-    # 设置权限
-    chown -R www-data:www-data "${FRONTEND_DIST_DIR}"
-    
-    # 重新加载 Nginx
+
+    if [ ! -d "dist" ]; then
+        log_error "构建产物 dist 不存在: ${src_dir}/dist"
+        exit 1
+    fi
+
+    log_info "部署前端文件到 ${dist_dir} ..."
+    sync_dist "${dist_dir}"
+    log_info "${name} 文件已同步"
+}
+
+deploy_admin_frontend() {
+    deploy_static_frontend \
+        "管理后台（${DOMAIN}/sfire-admin）" \
+        "${ADMIN_FRONTEND_DIR}" \
+        "${ADMIN_FRONTEND_DIST_DIR}" \
+        pnpm build:pro
+}
+
+deploy_client_frontend() {
+    deploy_static_frontend \
+        "C 端工作台（${CLIENT_DOMAIN}）" \
+        "${FRONTEND_DIR}" \
+        "${FRONTEND_DIST_DIR}" \
+        pnpm build
+}
+
+reload_nginx() {
     log_info "重新加载 Nginx..."
     if nginx -t; then
         systemctl reload nginx
-        log_info "前端部署完成"
+        log_info "Nginx 已重新加载"
     else
         log_error "Nginx 配置有误，请检查"
         exit 1
@@ -184,46 +231,77 @@ deploy_frontend() {
 
 # 主函数
 main() {
-    local target="${1:-all}"
-    
-    log_step "SFire Admin 更新部署"
-    
-    # 加载配置
+    local target="all"
+    local do_pull=1
+    local reload_web=0
+
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --no-pull)
+                do_pull=0
+                shift
+                ;;
+            backend|frontend|client|admin|admin-frontend|all)
+                target="$1"
+                shift
+                ;;
+            *)
+                log_error "未知参数: $1"
+                print_usage
+                exit 1
+                ;;
+        esac
+    done
+
+    case "${target}" in
+        client) target="frontend" ;;
+        admin-frontend) target="admin" ;;
+    esac
+
+    log_step "SFire 更新部署"
+
     load_config
-    
-    # 拉取最新代码（除非指定不拉取）
-    if [ "${2}" != "--no-pull" ]; then
+
+    if [ "${do_pull}" -eq 1 ]; then
         pull_code
     else
         log_info "跳过代码拉取（使用 --no-pull 参数）"
     fi
-    
-    # 根据参数部署
+
     case "${target}" in
         backend)
             deploy_backend
             ;;
         frontend)
-            deploy_frontend
+            deploy_client_frontend
+            reload_web=1
+            ;;
+        admin)
+            deploy_admin_frontend
+            reload_web=1
             ;;
         all)
             deploy_backend
-            deploy_frontend
+            deploy_admin_frontend
+            deploy_client_frontend
+            reload_web=1
             ;;
         *)
-            log_error "未知参数: ${target}"
-            echo "使用方法: $0 [backend|frontend|all] [--no-pull]"
-            echo ""
-            echo "参数说明:"
-            echo "  backend    - 仅部署后端"
-            echo "  frontend   - 仅部署前端"
-            echo "  all        - 部署前后端（默认）"
-            echo "  --no-pull  - 不拉取最新代码"
+            log_error "未知部署目标: ${target}"
+            print_usage
             exit 1
             ;;
     esac
-    
+
+    if [ "${reload_web}" -eq 1 ]; then
+        reload_nginx
+    fi
+
     log_step "部署完成"
+    echo ""
+    log_info "访问地址:"
+    echo "  管理后台: https://${DOMAIN}/sfire-admin/#/login"
+    echo "  C 端工作台: https://${CLIENT_DOMAIN}/"
     echo ""
     log_info "服务状态:"
     echo "  后端服务: systemctl status ${SERVICE_NAME}"
@@ -235,5 +313,4 @@ main() {
     echo ""
 }
 
-# 运行主函数
 main "$@"

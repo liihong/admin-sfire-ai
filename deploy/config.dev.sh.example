@@ -11,10 +11,14 @@ GIT_BRANCH_DEV="${GIT_BRANCH_DEV:-dev}"
 # ==================== 路径（与 systemd 模板、Nginx 一致）====================
 PROJECT_DIR_DEV="${PROJECT_DIR_DEV:-/var/www/sfire-admin-dev}"
 BACKEND_DIR_DEV="${BACKEND_DIR_DEV:-${PROJECT_DIR_DEV}/backend}"
+# C 端工作台（Vite 开发服务默认指向这里）
 FRONTEND_DIR_DEV="${FRONTEND_DIR_DEV:-${PROJECT_DIR_DEV}/frontend}"
+# 管理后台源码
+ADMIN_FRONTEND_DIR_DEV="${ADMIN_FRONTEND_DIR_DEV:-${PROJECT_DIR_DEV}/admin-frontend}"
 
-# 若使用 frontend-static：构建产物拷贝目录（需配合 Nginx root）
-FRONTEND_DIST_DIR_DEV="${FRONTEND_DIST_DIR_DEV:-/var/www/html/sfire-admin-dev}"
+# 若使用 frontend-static / admin-static：构建产物拷贝目录（需配合 Nginx root）
+FRONTEND_DIST_DIR_DEV="${FRONTEND_DIST_DIR_DEV:-/var/www/html/ai-dev}"
+ADMIN_FRONTEND_DIST_DIR_DEV="${ADMIN_FRONTEND_DIST_DIR_DEV:-/var/www/html/sfire-admin-dev}"
 
 # ==================== 端口与服务名 ====================
 BACKEND_PORT_DEV="${BACKEND_PORT_DEV:-8001}"

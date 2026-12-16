@@ -8,9 +8,19 @@
 
 FastAPI 后端。管理端接口在 `/api/v1/admin`，C 端（小程序和 Web）在 `/api/v1/client`，另有 v2 技能组装接口。用户、智能体、算力、支付、顶妈等业务都在这里。
 
+### `admin-frontend`
+
+B 端管理后台（Vue 3、Vite、TypeScript、Element Plus / Geeker-Admin）。原先在 `frontend`，被工作台替换后单独恢复到本目录。页面包括数据大屏、用户/角色、智能体、算力财务、顶妈知识库、技能组装等，接口走 `/api/v1/admin`。
+
+```bash
+cd admin-frontend
+pnpm install
+pnpm dev
+```
+
 ### `frontend`
 
-Web 工作台，由原来的 `sf-workbench` 整目录迁入，并替换掉旧的管理后台。技术栈是 Vue 3、Vite、TypeScript、Element Plus。包含登录、IP 控制台、灵感、资产和定价。
+Web 工作台，由原来的 `sf-workbench` 整目录迁入。技术栈是 Vue 3、Vite、TypeScript、Element Plus。包含登录、IP 控制台、灵感、资产和定价。
 
 ```bash
 cd frontend
@@ -34,10 +44,12 @@ npm run dev:mp-weixin
 线上部署配置：Nginx、systemd 服务，以及首次部署和日常更新脚本。日常更新：
 
 ```bash
-sudo bash deploy/deploy.sh [backend|frontend|all]
+sudo bash deploy/deploy.sh [backend|frontend|admin|all]
 ```
 
-前端部署脚本使用当前工作台的 `pnpm build`。
+- `admin`：构建 `admin-frontend`，部署到 `https://sourcefire.cn/sfire-admin/#/login`
+- `frontend`：构建 `frontend` 工作台，部署到 `https://ai.sourcefire.cn/`
+- `all`：后端 + 管理后台 + C 端工作台
 
 ### `docs`
 

@@ -4,7 +4,7 @@
 # 与生产 deploy.sh 类似，但使用独立目录、端口与 systemd 服务，便于在服务器上调试。
 #
 # 使用方法:
-#   sudo bash deploy/deploy-dev.sh [backend|frontend|frontend-static|all] [--no-pull]
+#   sudo bash deploy/deploy-dev.sh [backend|frontend|frontend-static|admin-static|all] [--no-pull]
 #
 # 首次部署前请:
 #   1. 将仓库 clone 到 PROJECT_DIR_DEV（默认 /var/www/sfire-admin-dev）
@@ -62,7 +62,9 @@ load_config_dev() {
     PROJECT_DIR_DEV="${PROJECT_DIR_DEV:-/var/www/sfire-admin-dev}"
     BACKEND_DIR_DEV="${BACKEND_DIR_DEV:-${PROJECT_DIR_DEV}/backend}"
     FRONTEND_DIR_DEV="${FRONTEND_DIR_DEV:-${PROJECT_DIR_DEV}/frontend}"
-    FRONTEND_DIST_DIR_DEV="${FRONTEND_DIST_DIR_DEV:-/var/www/html/sfire-admin-dev}"
+    ADMIN_FRONTEND_DIR_DEV="${ADMIN_FRONTEND_DIR_DEV:-${PROJECT_DIR_DEV}/admin-frontend}"
+    FRONTEND_DIST_DIR_DEV="${FRONTEND_DIST_DIR_DEV:-/var/www/html/ai-dev}"
+    ADMIN_FRONTEND_DIST_DIR_DEV="${ADMIN_FRONTEND_DIST_DIR_DEV:-/var/www/html/sfire-admin-dev}"
     GIT_BRANCH_DEV="${GIT_BRANCH_DEV:-dev}"
     SERVICE_NAME_BACKEND_DEV="${SERVICE_NAME_BACKEND_DEV:-sfire-admin-api-dev}"
     SERVICE_NAME_FRONTEND_DEV="${SERVICE_NAME_FRONTEND_DEV:-sfire-admin-frontend-dev}"
@@ -212,7 +214,45 @@ deploy_frontend_static_dev() {
     log_info "重新加载 Nginx..."
     if nginx -t; then
         systemctl reload nginx
-        log_info "静态开发构建部署完成"
+        log_info "C 端静态开发构建部署完成"
+    else
+        log_error "Nginx 配置有误"
+        exit 1
+    fi
+}
+
+deploy_admin_static_dev() {
+    log_step "部署管理后台（production 构建 + 静态目录）"
+
+    cd "${ADMIN_FRONTEND_DIR_DEV}"
+
+    if [ ! -d "node_modules" ]; then
+        pnpm install
+    else
+        pnpm install
+    fi
+
+    if [ ! -f ".env.production" ]; then
+        log_error ".env.production 不存在，请先配置"
+        exit 1
+    fi
+
+    log_info "构建管理后台（pnpm build:pro）..."
+    if ! pnpm build:pro; then
+        log_error "管理后台构建失败"
+        exit 1
+    fi
+
+    log_info "同步到 ${ADMIN_FRONTEND_DIST_DIR_DEV} ..."
+    mkdir -p "${ADMIN_FRONTEND_DIST_DIR_DEV}"
+    rm -rf "${ADMIN_FRONTEND_DIST_DIR_DEV:?}/"*
+    cp -r dist/. "${ADMIN_FRONTEND_DIST_DIR_DEV}/"
+    chown -R www-data:www-data "${ADMIN_FRONTEND_DIST_DIR_DEV}"
+
+    log_info "重新加载 Nginx..."
+    if nginx -t; then
+        systemctl reload nginx
+        log_info "管理后台静态构建部署完成"
     else
         log_error "Nginx 配置有误"
         exit 1
@@ -229,13 +269,13 @@ main() {
                 do_pull=0
                 shift
                 ;;
-            backend|frontend|frontend-static|all)
+            backend|frontend|frontend-static|admin-static|all)
                 target="$1"
                 shift
                 ;;
             *)
                 log_error "未知参数: $1"
-                echo "用法: $0 [backend|frontend|frontend-static|all] [--no-pull]"
+                echo "用法: $0 [backend|frontend|frontend-static|admin-static|all] [--no-pull]"
                 exit 1
                 ;;
         esac
@@ -261,18 +301,22 @@ main() {
         frontend-static)
             deploy_frontend_static_dev
             ;;
+        admin-static)
+            deploy_admin_static_dev
+            ;;
         all)
             deploy_backend_dev
             deploy_frontend_vite_dev
             ;;
         *)
             log_error "未知部署目标: ${target}"
-            echo "用法: $0 [backend|frontend|frontend-static|all] [--no-pull]"
+            echo "用法: $0 [backend|frontend|frontend-static|admin-static|all] [--no-pull]"
             echo ""
             echo "  backend           仅后端（reload systemd）"
-            echo "  frontend          Vite 开发服务（systemd）"
-            echo "  frontend-static   pnpm build 输出到 FRONTEND_DIST_DIR_DEV"
-            echo "  all               后端 + Vite（默认）"
+            echo "  frontend          C 端 Vite 开发服务（systemd）"
+            echo "  frontend-static   C 端 pnpm build 输出到 FRONTEND_DIST_DIR_DEV"
+            echo "  admin-static      管理后台 pnpm build:pro 输出到 ADMIN_FRONTEND_DIST_DIR_DEV"
+            echo "  all               后端 + C 端 Vite（默认）"
             echo "  --no-pull         不执行 git pull"
             exit 1
             ;;
