@@ -3,6 +3,12 @@
 .env.local
 .env.*.local
 
+# 源站 SSL（勿提交仓库）
+deploy/ssl_ip.key
+deploy/ssl_ip.crt
+deploy/*.key
+deploy/*.pem
+
 # Logs
 logs
 *.log
