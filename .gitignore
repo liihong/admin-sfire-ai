@@ -37,3 +37,6 @@ stats.html
 *.sw?
 .venv
 .cursor
+
+# 自动剪辑本地演示样片，只用于本机还原，不提交用户视频和交接媒体
+frontend/public/auto-edit-demo/

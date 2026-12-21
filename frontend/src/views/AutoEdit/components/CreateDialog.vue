@@ -21,7 +21,12 @@ import {
   rememberLocalMedia,
 } from '../model/library'
 import { getTask, persistLocalMedia, saveSettings, submitNewTask, upsertDraft } from '../model/store'
+import { DINGMA_CHAPTERS, sampleVideoSrc } from '../model/samplePack'
 import type { CreateDraft, MediaGroup, SampleMedia } from '../model/types'
+
+/** public 样片必须动态绑定，静态路径会被 Vite 当成模块导入并报找不到文件 */
+const dingmaPoster = DINGMA_CHAPTERS[0]!.thumb
+const dingmaVideoSrc = sampleVideoSrc(false)
 
 type MediaKey = 'mains' | 'brolls' | 'scripts' | 'covers' | 'refs' | 'music' | 'brands'
 
@@ -655,7 +660,11 @@ function onDialogVisible(open: boolean) {
             <p v-if="!previewItem" class="ae-muted">还没有选择。选好后会在这里播放画面。</p>
             <div v-else class="ae-pick-stage">
               <video
-                v-if="previewItem === 'main-dingma'" poster="/auto-edit-demo/thumbs-0.jpg" src="/auto-edit-demo/vids-0.mp4" controls playsinline
+                v-if="previewItem === 'main-dingma'"
+                :poster="dingmaPoster"
+                :src="dingmaVideoSrc"
+                controls
+                playsinline
               />
               <video
                 v-else-if="previewOf(previewItem) && mediaOf(previewItem)?.group !== 'cover' && mediaOf(previewItem)?.group !== 'brand' && mediaOf(previewItem)?.group !== 'music' && mediaOf(previewItem)?.group !== 'script'"

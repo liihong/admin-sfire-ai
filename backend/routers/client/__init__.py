@@ -9,6 +9,7 @@ from . import auth, creation, projects, project_benchmark, tikhub, coze, web_aut
 from .dingma import chat as dingma_chat
 from .dingma import inspirations as dingma_inspirations
 from . import tools as client_tools
+from . import auto_edit
 
 # 创建C端路由聚合器
 client_router = APIRouter()
@@ -81,3 +82,6 @@ client_router.include_router(dictionary.router, prefix="/dict", tags=["C端-数�
 
 # 租户公开配置：上线审查开关等
 client_router.include_router(tenant.router, prefix="/tenant", tags=["C端-租户配置"])
+
+# 自动剪辑方案回填：演示任务把外部剪辑结果贴回来显示
+client_router.include_router(auto_edit.router, prefix="/auto-edit", tags=["C端-自动剪辑"])
