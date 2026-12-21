@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { DEMO_BADGE, projectById } from './model/library'
@@ -17,6 +18,7 @@ import './style.css'
 
 const route = useRoute()
 const router = useRouter()
+usePageHudHold(true)
 const notice = ref('')
 const historyOpen = ref(false)
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, computed, onMounted, onUnmounted } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -468,6 +469,8 @@ function selectToneStyle(value: string) {
   form.toneStyle = form.toneStyle === value ? '' : value
 }
 
+const releasePageHud = usePageHudHold()
+
 onMounted(async () => {
   import('./ResultReport.vue')
   editingProjectId.value = null
@@ -486,7 +489,11 @@ onMounted(async () => {
       sessionStorage.removeItem(EDIT_PREFILL_KEY)
     } catch (_) {}
   }
-  await loadDictOptions()
+  try {
+    await loadDictOptions()
+  } finally {
+    releasePageHud()
+  }
 })
 
 function saveFormToStorage() {

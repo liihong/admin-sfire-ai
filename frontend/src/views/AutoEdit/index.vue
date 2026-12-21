@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import CreateDialog from './components/CreateDialog.vue'
@@ -24,10 +25,14 @@ import './style.css'
 
 const route = useRoute()
 const router = useRouter()
+usePageHudHold(true)
+
+const PAGE_SIZE = 12
 
 const projectFilter = ref('')
 const statusFilter = ref('')
-const keyword = ref('')
+const pageNum = ref(1)
+const jumpInput = ref('1')
 const drawerId = ref<string | null>(null)
 const dialogOpen = ref(false)
 const dialogTaskId = ref<string | null>(null)
@@ -39,9 +44,23 @@ const tasks = computed(() => {
   return listTasks().filter((task) => {
     if (projectFilter.value && task.projectId !== projectFilter.value) return false
     if (statusFilter.value && task.status !== statusFilter.value) return false
-    if (keyword.value.trim() && !task.name.includes(keyword.value.trim())) return false
     return true
   })
+})
+
+const total = computed(() => tasks.value.length)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+const pageTasks = computed(() => {
+  const start = (pageNum.value - 1) * PAGE_SIZE
+  return tasks.value.slice(start, start + PAGE_SIZE)
+})
+const pageNumbers = computed(() => {
+  const pages = totalPages.value
+  const current = pageNum.value
+  if (pages <= 7) return Array.from({ length: pages }, (_, index) => index + 1)
+  if (current <= 4) return [1, 2, 3, 4, 5, -1, pages]
+  if (current >= pages - 3) return [1, -1, pages - 4, pages - 3, pages - 2, pages - 1, pages]
+  return [1, -1, current - 1, current, current + 1, -1, pages]
 })
 
 const drawerTask = computed(() => listTasks().find((task) => task.id === drawerId.value) ?? null)
@@ -94,7 +113,21 @@ function goPrimary(task: Task) {
 function clearFilters() {
   projectFilter.value = ''
   statusFilter.value = ''
-  keyword.value = ''
+}
+
+function goPage(page: number) {
+  const next = Math.min(totalPages.value, Math.max(1, Math.trunc(page)))
+  pageNum.value = next
+  jumpInput.value = String(next)
+}
+
+function onJump() {
+  const raw = Number(jumpInput.value)
+  if (!Number.isFinite(raw)) {
+    jumpInput.value = String(pageNum.value)
+    return
+  }
+  goPage(raw)
 }
 
 async function onMenu(task: Task, command: string) {
@@ -146,6 +179,15 @@ async function clearAll() {
   }
 }
 
+watch([projectFilter, statusFilter], () => {
+  pageNum.value = 1
+  jumpInput.value = '1'
+})
+
+watch(totalPages, (pages) => {
+  if (pageNum.value > pages) goPage(pages)
+})
+
 watch(() => route.query.draft, (draft) => {
   if (typeof draft === 'string' && draft) openCreate(draft)
 }, { immediate: true })
@@ -154,78 +196,115 @@ const missingId = computed(() => (typeof route.query.missing === 'string' ? rout
 </script>
 
 <template>
-  <div class="ae-app">
-    <div class="ae-head">
-      <div class="ae-head-titles">
-        <p class="ae-title">自动剪辑</p>
-        <span class="ae-demo">{{ DEMO_BADGE }}</span>
-        <p v-if="memoryWarning()" class="ae-muted">{{ memoryWarning() }}</p>
-        <p v-if="missingId" class="ae-error">找不到这个演示任务</p>
+  <div class="ae-app ae-list-page">
+    <header class="ae-page-head">
+      <div class="ae-page-head-row">
+        <div class="ae-title-block">
+          <h1 class="ae-page-title">自动剪辑</h1>
+          <span class="ae-title-pill">Auto Edit</span>
+        </div>
+        <div class="ae-page-divider" role="presentation" />
+        <div class="ae-page-desc">
+          <span>先选定项目和素材，再确认方案、审片和封面。</span>
+          <span>{{ DEMO_BADGE }}</span>
+        </div>
       </div>
-      <button type="button" class="ae-btn" @click="openCreate()">＋ 新建剪辑</button>
-    </div>
+      <p v-if="memoryWarning()" class="ae-muted">{{ memoryWarning() }}</p>
+      <p v-if="missingId" class="ae-error">找不到这个演示任务</p>
+    </header>
 
-    <div class="ae-filters">
-      <label class="ae-field">
-        <span>项目</span>
-        <select v-model="projectFilter" class="ae-input">
-          <option value="">全部项目</option>
-          <option v-for="item in PROJECTS" :key="item.id" :value="item.id">{{ item.name }}</option>
-        </select>
-      </label>
-      <label class="ae-field">
-        <span>状态</span>
-        <select v-model="statusFilter" class="ae-input">
-          <option v-for="item in statusOptions" :key="item.label" :value="item.id">{{ item.label }}</option>
-        </select>
-      </label>
-      <label class="ae-field">
-        <span>任务名称</span>
-        <input v-model="keyword" class="ae-input ae-search" />
-      </label>
-    </div>
-
-    <div v-if="tasks.length" class="ae-list">
-      <article v-for="task in tasks" :key="task.id" class="ae-row" @click="drawerId = task.id">
-        <div class="ae-thumb">
-          <CoverCanvas
-            v-if="task.cover.selected"
-            :candidate="task.cover.candidates.find((item) => item.id === task.cover.selected) || task.cover.candidates[0]"
-            :ratio="task.cover.ratio"
-          />
-          <StoryFrame v-else :segment="task.segments[0] ?? null" compact />
-        </div>
-        <div style="min-width: 0">
-          <p class="ae-row-title" :title="task.name">{{ task.name }}</p>
-          <p class="ae-row-meta">{{ projectById(task.projectId)?.name }} · {{ ratioText(task) }} · {{ durationText(task) }} · {{ whenText(task.updatedAt) }}</p>
-        </div>
-        <span class="ae-pill" :data-status="task.status">{{ STATUS_LABEL[task.status] }}</span>
-        <button type="button" class="ae-btn" @click.stop="goPrimary(task)">{{ primaryAction(task).label }}</button>
-        <el-dropdown class="ae-more" trigger="click" @command="(command: string) => onMenu(task, command)">
-          <button type="button" class="ae-icon-btn" aria-label="更多" @click.stop>…</button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="rename">重命名</el-dropdown-item>
-              <el-dropdown-item command="copy">复制为草稿</el-dropdown-item>
-              <el-dropdown-item command="delete">删除演示任务</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </article>
-    </div>
-
-    <div v-else class="ae-list ae-empty">
-      <p class="ae-section-title">{{ listTasks().length ? '没有符合筛选的任务' : '还没有演示任务' }}</p>
-      <button v-if="listTasks().length" type="button" class="ae-btn-ghost" @click="clearFilters">清空筛选</button>
-      <template v-else>
+    <div class="ae-toolbar">
+      <h2 class="ae-section-title">任务列表</h2>
+      <div class="ae-toolbar-actions">
+        <label class="ae-inline-field">
+          <span>项目</span>
+          <select v-model="projectFilter" class="ae-input">
+            <option value="">全部项目</option>
+            <option v-for="item in PROJECTS" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+        </label>
+        <label class="ae-inline-field">
+          <span>状态</span>
+          <select v-model="statusFilter" class="ae-input">
+            <option v-for="item in statusOptions" :key="item.label" :value="item.id">{{ item.label }}</option>
+          </select>
+        </label>
         <button type="button" class="ae-btn" @click="openCreate()">新建剪辑</button>
-        <button type="button" class="ae-btn-ghost" @click="restoreSeeds()">恢复示例</button>
-      </template>
+      </div>
     </div>
 
-    <div class="ae-foot-actions">
-      <button type="button" class="ae-btn-text" @click="clearAll">清除本模块演示数据</button>
+    <div class="ae-list-scroll">
+      <div v-if="pageTasks.length" class="ae-list ae-table">
+        <div class="ae-table-head">
+          <span>序号</span>
+          <span>画面</span>
+          <span>任务</span>
+          <span>项目</span>
+          <span>比例</span>
+          <span>时长</span>
+          <span>更新</span>
+          <span>状态</span>
+          <span>操作</span>
+        </div>
+        <article v-for="(task, index) in pageTasks" :key="task.id" class="ae-row" @click="drawerId = task.id">
+          <span class="ae-index">{{ String((pageNum - 1) * PAGE_SIZE + index + 1).padStart(2, '0') }}</span>
+          <div class="ae-thumb">
+            <CoverCanvas
+              v-if="task.cover.selected"
+              :candidate="task.cover.candidates.find((item) => item.id === task.cover.selected) || task.cover.candidates[0]"
+              :ratio="task.cover.ratio"
+            />
+            <StoryFrame v-else :segment="task.segments[0] ?? null" compact />
+          </div>
+          <p class="ae-row-title" :title="task.name">{{ task.name }}</p>
+          <p class="ae-cell">{{ projectById(task.projectId)?.name }}</p>
+          <p class="ae-cell">{{ ratioText(task) }}</p>
+          <p class="ae-cell">{{ durationText(task) }}</p>
+          <p class="ae-cell">{{ whenText(task.updatedAt) }}</p>
+          <span class="ae-pill" :data-status="task.status">{{ STATUS_LABEL[task.status] }}</span>
+          <div class="ae-row-actions" @click.stop>
+            <button type="button" class="ae-btn" @click="goPrimary(task)">{{ primaryAction(task).label }}</button>
+            <el-dropdown class="ae-more" trigger="click" @command="(command: string) => onMenu(task, command)">
+              <button type="button" class="ae-icon-btn" aria-label="更多">…</button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="rename">重命名</el-dropdown-item>
+                  <el-dropdown-item command="copy">复制为草稿</el-dropdown-item>
+                  <el-dropdown-item command="delete">删除演示任务</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </article>
+      </div>
+      <div v-else class="ae-list ae-empty">
+        <p class="ae-section-title">{{ listTasks().length ? '没有符合筛选的任务' : '还没有演示任务' }}</p>
+        <button v-if="listTasks().length" type="button" class="ae-btn-ghost" @click="clearFilters">清空筛选</button>
+        <template v-else>
+          <button type="button" class="ae-btn-ghost" @click="restoreSeeds()">恢复示例</button>
+        </template>
+      </div>
     </div>
+
+    <footer class="ae-pager">
+      <div class="ae-pager-side">
+        <p>共记 {{ total }} 记录</p>
+        <button type="button" class="ae-btn-text" @click="clearAll">清除本模块演示数据</button>
+      </div>
+      <div class="ae-pager-pages">
+        <button type="button" class="ae-page-btn" :disabled="pageNum <= 1" @click="goPage(pageNum - 1)">‹</button>
+        <template v-for="page in pageNumbers" :key="`${page}-${pageNum}`">
+          <span v-if="page === -1" class="ae-page-dots">...</span>
+          <button v-else type="button" class="ae-page-btn" :class="{ active: page === pageNum }" @click="goPage(page)">{{ page }}</button>
+        </template>
+        <button type="button" class="ae-page-btn" :disabled="pageNum >= totalPages" @click="goPage(pageNum + 1)">›</button>
+      </div>
+      <div class="ae-pager-jump">
+        跳至
+        <input v-model="jumpInput" type="text" inputmode="numeric" aria-label="跳转页码" @keyup.enter="onJump" @blur="onJump">
+        页
+      </div>
+    </footer>
 
     <el-drawer :model-value="!!drawerTask" title="任务详情" size="min(420px, 100%)" @close="drawerId = null">
       <div v-if="drawerTask" class="ae-app ae-stack">

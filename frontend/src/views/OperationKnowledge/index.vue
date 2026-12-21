@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRouter } from 'vue-router'
 import { EditPen, Star, Share, Document, View } from '@element-plus/icons-vue'
 import { getArticles } from '@/api/articles'
@@ -77,6 +78,8 @@ function mapApiArticle(raw: Record<string, unknown>, index: number): ArticleItem
   }
 }
 
+const releasePageHud = usePageHudHold()
+
 async function loadArticles() {
   articlesLoading.value = true
   try {
@@ -92,6 +95,7 @@ async function loadArticles() {
     articles.value = []
   } finally {
     articlesLoading.value = false
+    releasePageHud()
   }
 }
 

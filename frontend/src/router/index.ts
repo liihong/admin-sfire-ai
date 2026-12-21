@@ -13,7 +13,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: MainLayout,
-    redirect: '/asset-center',
+    redirect: '/ip-console',
     children: [
       {
         path: 'ip-console',
@@ -154,18 +154,6 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '文章详情', section: '核心功能' },
       },
       {
-        path: 'test',
-        name: 'DesignTest',
-        component: () => import('@/views/Test/index.vue'),
-        meta: { title: 'Test', section: '核心功能' },
-      },
-      {
-        path: 'test2/:id',
-        name: 'DesignTestWorkspace',
-        component: () => import('@/views/Test2/index.vue'),
-        meta: { title: 'Test 工作区', section: '核心功能' },
-      },
-      {
         path: 'asset-center',
         name: 'AssetCenter',
         component: () => import('@/views/AssetCenter/index.vue'),
@@ -202,7 +190,7 @@ router.beforeEach((to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (isPublic && isLoggedIn() && to.path === '/login') {
-    return { path: '/asset-center' }
+    return { path: '/ip-console' }
   }
   return true
 })

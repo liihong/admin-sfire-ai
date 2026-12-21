@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRouter } from 'vue-router'
 import { FolderAdd, StarFilled, CirclePlusFilled, CircleCheck } from '@element-plus/icons-vue'
 
 const router = useRouter()
+usePageHudHold(true)
 
 // 预加载配置页，避免点击时卡顿
 function preloadInitConfig() {

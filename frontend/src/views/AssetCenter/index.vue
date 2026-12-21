@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import * as echarts from 'echarts'
 import {
   getCoinStatistics,
@@ -400,11 +401,17 @@ async function loadTrendAndUsage() {
   }
 }
 
+const releasePageHud = usePageHudHold()
+
 onMounted(async () => {
-  await Promise.all([loadStats(), loadTasks()])
-  await loadTrendAndUsage()
-  initTrendChart()
-  initUsageChart()
+  try {
+    await Promise.all([loadStats(), loadTasks()])
+    await loadTrendAndUsage()
+    initTrendChart()
+    initUsageChart()
+  } finally {
+    releasePageHud()
+  }
 })
 
 watch(currentTaskTab, () => {
@@ -586,9 +593,10 @@ watch(currentTaskTab, () => {
 
 <style scoped>
 .dashboard-container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 40px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 
 .asset-page {
@@ -868,7 +876,7 @@ watch(currentTaskTab, () => {
 .task-tab { border: none; background: transparent; color: #64748b; font-size: 14px; font-weight: 900; padding: 8px 24px; border-radius: 12px; cursor: pointer; transition: all 0.2s; }
 .task-tab.active { background: #fff; color: #0f172a; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }
 .task-timeline { display: flex; flex-direction: column; gap: 2px; padding: 16px; min-height: 400px; }
-.task-row { display: flex; align-items: flex-start; gap: 20px; padding: 12px 12px; border-radius: 24px; border: 1px solid transparent; transition: 0.3s; }
+.task-row { display: flex; align-items: flex-start; gap: 20px; padding: 12px 12px; border-radius: 12px; border: 1px solid transparent; transition: 0.3s; }
 .task-row:hover { background: #fbfcfe; border-color: #e2e8f0; transform: translateX(8px); box-shadow: 4px 10px 20px -10px rgba(0,0,0,0.05); }
 .task-icon-box { width: 48px; height: 48px; border-radius: 14px; border: 1px solid rgba(0,0,0,0.03); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .task-icon-box.consume { color: #ff6b35; background: rgba(255, 107, 53, 0.08); }
@@ -933,7 +941,7 @@ watch(currentTaskTab, () => {
 
 @media (max-width: 900px) {
   .header-area {
-    padding: 24px 20px 20px;
+    padding: 24px 0 20px;
   }
 
   .header-flex {

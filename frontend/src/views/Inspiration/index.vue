@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRouter } from 'vue-router'
 import { User, Calendar, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { getArticles } from '@/api/articles'
@@ -37,6 +38,18 @@ const listLoading = ref(false)
 /** 接口返回的总条数；无 total 时用当前页长度推算 */
 const totalItems = ref(0)
 
+type HotArticle = {
+  id: number | string
+  title: string
+  category: string
+  viewCount: number
+  image: string
+}
+
+const hotList = ref<HotArticle[]>([])
+const hotLoading = ref(false)
+const hotError = ref('')
+
 function formatDateZh(val: unknown): string {
   if (val == null || val === '') return '—'
   const d =
@@ -51,6 +64,19 @@ function formatDateZh(val: unknown): string {
 
 function stripHtml(s: string): string {
   return s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** 优先用封面字段；没有封面时，取正文里第一张可访问的图片 */
+function articleCover(raw: Record<string, unknown>): string {
+  const direct = String(
+    raw.cover_image ?? raw.coverImage ?? raw.img ?? raw.image ?? raw.cover ?? '',
+  ).trim()
+  if (direct) return direct
+  const html = String(raw.content ?? '')
+  const match = html.match(/<img[^>]+src=["']([^"']+)["']/i)
+  const src = (match?.[1] ?? '').trim()
+  if (/^https?:\/\//i.test(src) && !src.includes('你的服务器域名')) return src
+  return ''
 }
 
 function mapRawToNewsItem(raw: Record<string, unknown>, index: number): NewsItem {
@@ -163,6 +189,42 @@ async function loadArticles() {
     totalItems.value = 0
   } finally {
     listLoading.value = false
+    markFirstScreenPart()
+  }
+}
+
+/** 最热文章单独请求，不跟左侧分类和分页绑在一起 */
+async function loadHotArticles() {
+  hotLoading.value = true
+  hotError.value = ''
+  try {
+    const res = (await getArticles({
+      tab: 'hot',
+      pageNum: 1,
+      pageSize: 100,
+    })) as unknown
+    const data = (res as Record<string, unknown>) ?? {}
+    const rawList = (data.list ?? data.records ?? data.rows ?? data.data ?? res) as unknown
+    const arr = Array.isArray(rawList) ? rawList : []
+    hotList.value = arr.map((item, index) => {
+      const raw = (item as Record<string, unknown>) ?? {}
+      const id = raw.id ?? raw.articleId ?? index
+      const category = String(raw.category_name ?? raw.categoryName ?? raw.category ?? '').trim()
+      const views = Number(raw.view_count ?? raw.viewCount ?? raw.views ?? 0)
+      const image = articleCover(raw)
+      return {
+        id: typeof id === 'number' || typeof id === 'string' ? id : index,
+        title: String(raw.title ?? raw.name ?? '—'),
+        category: category || '—',
+        viewCount: Number.isFinite(views) ? views : 0,
+        image,
+      }
+    }).sort((a, b) => b.viewCount - a.viewCount).slice(0, 8)
+  } catch {
+    hotList.value = []
+    hotError.value = '最热文章加载失败'
+  } finally {
+    hotLoading.value = false
   }
 }
 
@@ -204,8 +266,17 @@ async function loadCategoryTabs() {
   }
 }
 
+const releasePageHud = usePageHudHold()
+let firstScreenPending = 3
+
+function markFirstScreenPart() {
+  firstScreenPending -= 1
+  if (firstScreenPending <= 0) releasePageHud()
+}
+
 onMounted(() => {
-  void loadCategoryTabs()
+  void loadCategoryTabs().finally(markFirstScreenPart)
+  void loadHotArticles().finally(markFirstScreenPart)
 })
 
 watch(totalPages, (tp) => {
@@ -237,7 +308,7 @@ function footerTagStyle(tag: string, index: number): Record<string, string> {
   }
 }
 
-function goToDetail(item: NewsItem) {
+function goToDetail(item: { id: number | string }) {
   const id = encodeURIComponent(String(item.id))
   router.push(`/inspiration/${id}`)
 }
@@ -302,6 +373,7 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <div class="insp-body">
     <div
       class="insp-scroll-area"
       :class="{ 'insp-scroll-area--scrolling': inspScrollActive }"
@@ -386,6 +458,28 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+
+    <aside class="insp-hot" aria-label="最热文章">
+      <h2 class="insp-hot-title">最热文章</h2>
+      <p v-if="hotLoading" class="insp-hot-state">加载中…</p>
+      <p v-else-if="hotError" class="insp-hot-state">{{ hotError }}</p>
+      <p v-else-if="hotList.length === 0" class="insp-hot-state">暂无最热文章</p>
+      <ol v-else class="insp-hot-list">
+        <li v-for="(item, index) in hotList" :key="item.id">
+          <button type="button" class="insp-hot-item" @click="goToDetail(item)">
+            <span class="insp-hot-rank">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span class="insp-hot-thumb" :class="{ 'insp-hot-thumb--empty': !item.image }">
+              <img v-if="item.image" :src="item.image" alt="" loading="lazy" />
+            </span>
+            <span class="insp-hot-copy">
+              <span class="insp-hot-name">{{ item.title }}</span>
+              <span class="insp-hot-meta">{{ item.category }} · {{ item.viewCount }} 次阅读</span>
+            </span>
+          </button>
+        </li>
+      </ol>
+    </aside>
+    </div>
   </div>
 </template>
 
@@ -397,8 +491,8 @@ onUnmounted(() => {
   --insp-text-main: #1e293b;
   --insp-text-muted: #94a3b8;
   --insp-border: #eef2f6;
-  max-width: 1400px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   width: 100%;
   box-sizing: border-box;
   /* padding: 24px 40px 0; */
@@ -415,7 +509,7 @@ onUnmounted(() => {
 
 @media (max-width: 1024px) {
   .inspiration-page {
-    padding: 20px 20px 0;
+    padding: 0;
     height: calc(100vh - 32px);
     max-height: calc(100vh - 32px);
   }
@@ -624,7 +718,7 @@ onUnmounted(() => {
 
 @media (max-width: 900px) {
   .header-area {
-    padding: 24px 20px 20px;
+    padding: 24px 0 20px;
   }
 
   .header-flex {
@@ -659,8 +753,17 @@ onUnmounted(() => {
   color: var(--insp-text-muted);
 }
 
-.insp-scroll-area {
+.insp-body {
   flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 28px;
+  align-items: stretch;
+}
+
+.insp-scroll-area {
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: 32px 0px;
@@ -700,7 +803,155 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-width: 1100px;
+}
+
+.insp-hot {
+  align-self: start;
+  min-width: 0;
+  margin-top: 24px;
+  padding: 16px 14px 8px;
+  border: 1px solid #e8eef4;
+  border-radius: 20px;
+  background: #f8fafc;
+}
+
+.insp-hot-title {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #1e293b;
+}
+
+[data-theme='dark'] .insp-hot {
+  background: #1a1f28;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .insp-hot-title {
+  color: #f1f5f9;
+}
+
+.insp-hot-state {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.insp-hot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.insp-hot-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.insp-hot-item:hover {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.insp-hot-thumb {
+  flex-shrink: 0;
+  width: 64px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.insp-hot-thumb--empty {
+  background: linear-gradient(135deg, #eef2f6 0%, #e2e8f0 100%);
+  border: 1px solid #e8eef4;
+  box-sizing: border-box;
+}
+
+.insp-hot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.insp-hot-rank {
+  flex-shrink: 0;
+  width: 28px;
+  font-size: 16px;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.4;
+  color: rgba(30, 41, 59, 0.28);
+}
+
+.insp-hot-list li:nth-child(-n+3) .insp-hot-rank {
+  color: #ff6b3d;
+}
+
+.insp-hot-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.insp-hot-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #1e293b;
+}
+
+.insp-hot-meta {
+  font-size: 12px;
+  color: #64748b;
+}
+
+[data-theme='dark'] .insp-hot-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme='dark'] .insp-hot-thumb {
+  background: #12141a;
+}
+
+[data-theme='dark'] .insp-hot-thumb--empty {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .insp-hot-name {
+  color: #f1f5f9;
+}
+
+[data-theme='dark'] .insp-hot-meta,
+[data-theme='dark'] .insp-hot-state {
+  color: #94a3b8;
+}
+
+@media (max-width: 1100px) {
+  .insp-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .insp-hot {
+    max-height: 360px;
+    margin-top: 0;
+    overflow: auto;
+  }
 }
 
 .insp-news-card {

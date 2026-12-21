@@ -2470,7 +2470,7 @@ function goBack() {
   if (generateLoading.value) {
     streamAbortController.value?.abort()
   }
-  router.push(route.path.startsWith('/test2') ? '/test' : '/ip-console/hub')
+  router.push('/ip-console/hub')
 }
 
 onBeforeUnmount(() => {
@@ -2998,12 +2998,12 @@ onMounted(async () => {
       <!-- 左侧：对话历史 -->
       <aside class="panel-left panel-left-chat" :style="{ width: leftPanelWidth + 'px' }">
         <div class="left-back-wrap">
-          <button type="button" class="left-back-btn left-back-btn--premium" :title="route.path.startsWith('/test2') ? '返回 Test' : '返回项目矩阵列表'" @click="goBack">
+          <button type="button" class="left-back-btn left-back-btn--premium" title="返回项目矩阵列表" @click="goBack">
             <span class="left-back-glass">
               <el-icon :size="20"><ArrowLeft /></el-icon>
             </span>
             <div class="left-back-text-stack">
-              <span class="left-back-title-zh">{{ route.path.startsWith('/test2') ? '返回 Test' : '返回项目矩阵列表' }}</span>
+              <span class="left-back-title-zh">返回项目矩阵列表</span>
               <!-- <span class="left-back-title-en">Switch Project</span> -->
             </div>
           </button>
