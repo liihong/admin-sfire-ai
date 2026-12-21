@@ -123,7 +123,8 @@ onMounted(async () => {
 })
 
 const isWorkspaceFullBleed = computed(() =>
-  /\/ip-console\/workspace\//.test(route.path)
+  route.matched.some((record) => record.meta.fullBleed === true) ||
+  /\/ip-console\/workspace\/|\/test2\//.test(route.path)
 )
 
 /** 项目矩阵页面（含 hub/init/result 等）隐藏顶部统计栏，内容区占满全屏 */

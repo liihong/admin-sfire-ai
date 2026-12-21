@@ -1,0 +1,308 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full
+ * paper: #e6edf2 · accent: #ff6b3d · display: Inter · body: Inter
+ * nav: the existing sidebar · signature: the workspace thread · states: loading, empty, error
+ * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V4 · weakest: S, the workspace could be any chat tool; the thread stays on white and every control stays on the gray rail */
+/* Hallmark · copy: verbatim */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+@import url('../Test/hallmark/tokens.css');
+@import url('../Test/hallmark/base.css');
+
+.neo-test2,
+.neo-test2-active .workspace-page,
+.neo-test2-active .workspace-page *:not(svg):not(path) {
+  font-family: var(--font-body) !important;
+}
+
+.neo-test2 .workspace-fullscreen,
+.neo-test2-active .workspace-page.workspace-fullscreen,
+.neo-test2-active .workspace-three-col {
+  background: var(--color-paper) !important;
+  color: var(--color-ink) !important;
+}
+
+.neo-test2-active .workspace-three-col {
+  gap: var(--space-md);
+  box-sizing: border-box;
+  padding: var(--space-md);
+}
+
+.neo-test2-active .workspace-page,
+.neo-test2-active .workspace-page div,
+.neo-test2-active .workspace-page aside,
+.neo-test2-active .workspace-page main,
+.neo-test2-active .workspace-page header,
+.neo-test2-active .workspace-page section,
+.neo-test2-active .workspace-page button,
+.neo-test2-active .workspace-page textarea,
+.neo-test2-active .workspace-page input,
+.neo-test2-active .workspace-initial-load-overlay,
+.neo-test2-active .workspace-initial-load-card,
+.neo-test2-active .delete-confirm-overlay,
+.neo-test2-active .delete-confirm-modal,
+.neo-test2-active .history-delete-menu,
+.neo-test2-active .el-dialog,
+.neo-test2-active .el-message-box {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink);
+}
+
+.neo-test2-active .workspace-page.workspace-fullscreen {
+  background-color: var(--color-paper) !important;
+}
+
+.neo-test2-active .workspace-page .panel-left,
+.neo-test2-active .workspace-page .workspace-side-drawer {
+  background-color: var(--color-paper-3) !important;
+  border: var(--rule-hair) solid var(--color-rule) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .workspace-page .history-item-wrap,
+.neo-test2-active .workspace-page .input-engine-chip {
+  background-color: var(--color-paper-2) !important;
+  border: var(--rule-hair) solid var(--color-rule) !important;
+  border-radius: var(--radius-control) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .workspace-page .header-tool-chip,
+.neo-test2-active .workspace-page .header-task-pill {
+  background-color: var(--color-paper-3) !important;
+  border: var(--rule-hair) solid var(--color-rule) !important;
+  border-radius: var(--radius-pill) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .workspace-page .panel-main,
+.neo-test2-active .workspace-page .input-bar {
+  background-color: var(--color-paper-2) !important;
+  border: var(--rule-hair) solid var(--color-rule) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .workspace-page .ip-card-inner,
+.neo-test2-active .workspace-page .compute-card,
+.neo-test2-active .workspace-page .chat-message-bubble {
+  background-color: var(--color-paper-2) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .workspace-initial-load-card,
+.neo-test2-active .delete-confirm-modal,
+.neo-test2-active .history-delete-menu,
+.neo-test2-active .el-dialog,
+.neo-test2-active .el-message-box {
+  background-color: var(--color-paper-2) !important;
+  border: var(--rule-hair) solid var(--color-rule) !important;
+  border-radius: var(--radius-shell) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .workspace-page .history-item-active,
+.neo-test2-active .workspace-page button.is-active {
+  background-color: var(--color-accent-soft) !important;
+  border-color: var(--color-accent) !important;
+  color: var(--color-ink) !important;
+}
+
+.neo-test2-active .workspace-page button,
+.neo-test2-active .history-delete-btn,
+.neo-test2-active .delete-confirm-btn,
+.neo-test2-active .el-button {
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  background-color: var(--color-paper-2) !important;
+  border: var(--rule-hair) solid var(--color-rule) !important;
+  border-radius: var(--radius-pill) !important;
+  box-shadow: none !important;
+  color: var(--color-ink) !important;
+  font-size: var(--text-sm) !important;
+  font-weight: 500 !important;
+  white-space: nowrap;
+}
+
+.neo-test2-active .workspace-page button:hover,
+.neo-test2-active .el-button:hover {
+  background-color: var(--color-paper) !important;
+  color: var(--color-ink) !important;
+}
+
+.neo-test2-active .workspace-page .btn-new-chat,
+.neo-test2-active .workspace-page .input-send-btn {
+  height: var(--space-xl);
+  background-color: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+  color: var(--color-accent-ink) !important;
+}
+
+.neo-test2-active .workspace-page .btn-new-chat:hover,
+.neo-test2-active .workspace-page .btn-new-chat:active,
+.neo-test2-active .workspace-page .input-send-btn:hover,
+.neo-test2-active .workspace-page .input-send-btn:active {
+  background-color: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-hover) !important;
+  color: var(--color-accent-ink) !important;
+}
+
+.neo-test2-active .workspace-page button .el-icon,
+.neo-test2-active .workspace-page button svg,
+.neo-test2-active .header-task-pill__icon {
+  color: var(--color-muted) !important;
+}
+
+.neo-test2-active .workspace-page .btn-new-chat .el-icon,
+.neo-test2-active .workspace-page .btn-new-chat svg,
+.neo-test2-active .workspace-page .input-send-btn .el-icon,
+.neo-test2-active .workspace-page .input-send-btn svg,
+.neo-test2-active .workspace-page button.is-active .el-icon,
+.neo-test2-active .workspace-page button.is-active svg {
+  color: var(--color-accent) !important;
+}
+
+.neo-test2-active .workspace-page .btn-new-chat .el-icon,
+.neo-test2-active .workspace-page .btn-new-chat svg,
+.neo-test2-active .workspace-page .input-send-btn .el-icon,
+.neo-test2-active .workspace-page .input-send-btn svg {
+  color: var(--color-accent-ink) !important;
+}
+
+.neo-test2-active .workspace-page .input-field,
+.neo-test2-active .workspace-page textarea,
+.neo-test2-active .workspace-page input,
+.neo-test2-active .el-input__wrapper,
+.neo-test2-active .el-textarea__inner {
+  background: var(--color-paper-2) !important;
+  border: var(--rule-hair) solid var(--color-muted) !important;
+  border-radius: var(--radius-control) !important;
+  box-shadow: none !important;
+  color: var(--color-ink) !important;
+  font-size: var(--text-md) !important;
+}
+
+.neo-test2-active .workspace-page .input-field:focus,
+.neo-test2-active .workspace-page textarea:focus,
+.neo-test2-active .workspace-page input:focus,
+.neo-test2-active .el-input__wrapper.is-focus,
+.neo-test2-active .el-textarea__inner:focus {
+  outline: 2px solid var(--color-focus) !important;
+  outline-offset: 2px !important;
+}
+
+.neo-test2-active .workspace-page .ip-tag,
+.neo-test2-active .workspace-page .ip-card-pill,
+.neo-test2-active .workspace-page .history-item-agent-tag,
+.neo-test2-active .workspace-page .compute-badge {
+  background: var(--color-paper) !important;
+  color: var(--color-muted) !important;
+  border-radius: var(--radius-control) !important;
+  box-shadow: none !important;
+  font-size: var(--text-xs) !important;
+  font-weight: 500 !important;
+}
+
+.neo-test2-active .workspace-page .ip-card-avatar,
+.neo-test2-active .workspace-page .chat-message-avatar,
+.neo-test2-active .workspace-page .compute-avatar,
+.neo-test2-active .workspace-initial-load-ring {
+  background: var(--color-paper) !important;
+  color: var(--color-muted) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+.neo-test2-active .history-delete-btn,
+.neo-test2-active .delete-confirm-btn.danger,
+.neo-test2-active .delete-confirm-icon-wrap,
+.neo-test2-active .history-delete-btn .el-icon,
+.neo-test2-active .delete-confirm-btn.danger .el-icon,
+.neo-test2-active .delete-confirm-icon-wrap .el-icon {
+  color: var(--color-error) !important;
+}
+
+.neo-test2-active .input-engine-chip__mini-track {
+  border-radius: var(--radius-pill) !important;
+  background: var(--color-paper) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .input-engine-chip__mini-fill {
+  background: var(--color-muted) !important;
+  box-shadow: none !important;
+}
+
+.neo-test2-active .chat-message-bubble,
+.neo-test2-active .ip-card-name,
+.neo-test2-active .history-item-title {
+  color: var(--color-ink) !important;
+}
+
+.neo-test2-active .chat-message-bubble {
+  font-size: var(--text-md) !important;
+  font-weight: 400 !important;
+  line-height: 1.65 !important;
+}
+
+.neo-test2-active .ip-card-name,
+.neo-test2-active .delete-confirm-title,
+.neo-test2-active .workspace-drawer-header-title-fallback {
+  font-size: var(--text-title) !important;
+  font-weight: var(--display-weight) !important;
+  letter-spacing: var(--tracking-display) !important;
+}
+
+.neo-test2-active .compute-balance-inline-num {
+  color: var(--color-ink) !important;
+  font-size: var(--text-title) !important;
+  font-weight: var(--display-weight) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.neo-test2-active .chat-history-title,
+.neo-test2-active .history-date-text,
+.neo-test2-active .input-hint,
+.neo-test2-active .chat-history-empty-text,
+.neo-test2-active .workspace-initial-load-sub,
+.neo-test2-active .delete-confirm-desc,
+.neo-test2-active .history-item-time {
+  color: var(--color-muted) !important;
+  font-size: var(--text-xs) !important;
+  font-weight: 500 !important;
+  letter-spacing: var(--tracking-display) !important;
+}
+
+.neo-test2-active .workspace-initial-load-title {
+  color: var(--color-ink) !important;
+  font-size: var(--text-xl) !important;
+  font-weight: var(--display-weight) !important;
+  letter-spacing: var(--tracking-display) !important;
+  text-wrap: balance;
+}
+
+.neo-test2-active .workspace-initial-load-icon {
+  color: var(--color-muted) !important;
+}
+
+.neo-test2-active .workspace-initial-load-overlay,
+.neo-test2-active .delete-confirm-overlay,
+.neo-test2-active .history-delete-menu-overlay,
+.neo-test2-active .el-overlay {
+  background: var(--color-veil) !important;
+  backdrop-filter: none !important;
+}
+
+.neo-test2-active img,
+.neo-test2-active video,
+.neo-test2-active canvas {
+  background: transparent !important;
+  box-shadow: none !important;
+}

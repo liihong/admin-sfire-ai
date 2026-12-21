@@ -9,9 +9,11 @@ import {
   GoldMedal,
   TrendCharts,
   SwitchButton,
+  View,
 } from '@element-plus/icons-vue'
 import NavIconUsers from '@/components/icons/NavIconUsers.vue'
 import NavIconBrain from '@/components/icons/NavIconBrain.vue'
+import { Scissors } from '@/icons/lucide'
 
 interface UserInfo {
   nickname?: string
@@ -57,10 +59,12 @@ const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
 }
 
-const coreMenus = [
+const coreMenus: { path: string; title: string; icon: unknown; lucide?: boolean }[] = [
   { path: '/asset-center', title: '资产中心', icon: TrendCharts },
   { path: '/ip-console', title: '项目矩阵', icon: NavIconUsers },
+  { path: '/test', title: 'Test', icon: View },
   { path: '/inspiration', title: '思维中枢', icon: NavIconBrain },
+  { path: '/auto-edit', title: '自动剪辑', icon: Scissors, lucide: true },
 ]
 
 const communityMenus: { path: string; title: string; icon: unknown }[] = []
@@ -111,7 +115,10 @@ const goTo = (path: string) => {
           :class="{ active: isActive(item.path) }"
           @click="goTo(item.path)"
         >
-          <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
+          <el-icon v-if="!item.lucide" class="nav-icon"><component :is="item.icon" /></el-icon>
+          <span v-else class="nav-icon nav-icon-lucide" aria-hidden="true">
+            <component :is="item.icon" :size="18" :stroke-width="2" />
+          </span>
           <span v-show="!isCollapsed">{{ item.title }}</span>
         </div>
       </div>
@@ -378,6 +385,11 @@ const goTo = (path: string) => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.nav-item .nav-icon-lucide {
+  width: 18px;
+  height: 18px;
 }
 
 .nav-item:hover {

@@ -1,0 +1,27 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "brand",
+  "axes": "light/grotesk-sans/warm",
+  "hero": "none",
+  "nav": "existing sidebar",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "project list",
+  "fingerprint": "cool gray content rows",
+  "sections": [
+   "greeting",
+   "figures",
+   "project rows",
+   "workspace"
+  ],
+  "signature": "the project description row",
+  "waived": [],
+  "prompt": "A signed-in operator opens a project and continues production",
+  "date": "2026-12-16"
+ }
+]

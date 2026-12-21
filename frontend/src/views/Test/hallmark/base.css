@@ -1,0 +1,51 @@
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  scrollbar-color: var(--color-muted) var(--color-paper);
+}
+
+body {
+  caret-color: var(--color-accent);
+}
+
+::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+.test-page :focus-visible,
+.neo-test2-active :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.test-page button:active,
+.neo-test2-active button:active {
+  background: var(--color-paper-3);
+}
+
+.test-page button:disabled,
+.test-page input:disabled,
+.neo-test2-active button:disabled,
+.neo-test2-active input:disabled {
+  background: var(--color-paper-3);
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .test-page *,
+  .test-page *::before,
+  .test-page *::after,
+  .neo-test2-active *,
+  .neo-test2-active *::before,
+  .neo-test2-active *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
