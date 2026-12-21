@@ -1,136 +1,165 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { brollName, projectById } from './model/library'
-import { buildTimeline, formatClock, timelineDuration } from './model/timeline'
-import { finishDemo, getTask } from './model/store'
-
-interface HandItem {
-  id: string
-  name: string
-  use: string
-  track: string
-}
-
-interface HandGroup {
-  id: string
-  title: string
-  items: HandItem[]
-}
+import { ArrowRight, Captions, Film, Info, Layers } from 'lucide-vue-next'
+import CoverCanvas from './components/CoverCanvas.vue'
+import { formatSampleClock, DINGMA_CUES } from './model/samplePack'
+import { BEAUTY_OPTIONS, previewUrlOf } from './model/library'
+import { buildTimeline, timelineDuration } from './model/timeline'
+import { reviewIssues } from './model/demoCut'
+import { finishDemo, getTask, setSplitAudio } from './model/store'
 
 const route = useRoute()
 const router = useRouter()
-const openId = ref('')
-const drawer = ref(false)
 const task = computed(() => getTask(String(route.params.taskId ?? '')))
-const duration = computed(() => (task.value ? timelineDuration(buildTimeline(task.value)) : 0))
-const cover = computed(() => task.value?.cover.candidates.find((item) => item.id === task.value?.cover.selected) ?? null)
-
-const groups = computed<HandGroup[]>(() => {
+const split = computed(() => !!task.value?.splitAudio)
+const clips = computed(() => task.value ? buildTimeline(task.value) : [])
+const duration = computed(() => timelineDuration(clips.value) / 1000)
+const count = computed(() => task.value?.sampleId ? task.value.chapterOrder.length - task.value.chapterExcluded.length : clips.value.length)
+const cover = computed(() => task.value?.cover.candidates.find(item => item.id === task.value?.cover.selected))
+const issues = computed(() => task.value ? reviewIssues(task.value) : [])
+const cues = computed(() => clips.value.flatMap(clip => clip.keywords.map(word => {
+  const cue = DINGMA_CUES.find(item => item.id === word.id)
+  const out = cue ? word.startMs / 1000 + (cue.outAt - cue.start) : word.endMs / 1000
+  return { ...word, out }
+})))
+const warnings = computed(() => {
   const current = task.value
-  const swaps = current
-    ? buildTimeline(current).filter((clip) => clip.segment.brollId).map((clip) => `${formatClock(clip.startMs)} ${brollName(clip.segment.brollId)}`).join('；') || '这一版没有换镜'
-    : ''
-  return [
-    {
-      id: 'preview',
-      title: '预览',
-      items: [
-        { id: 'p1', name: '带字幕预览', use: '给同事看这一版讲了什么。本轮只在页面里看，不生成文件。', track: '预览' },
-        { id: 'p2', name: '审片时间线', use: '对照七条轨道的位置。', track: '时间线' },
-        { id: 'p3', name: '换镜建议', use: swaps, track: '自摄补镜' },
-      ],
-    },
-    {
-      id: 'build',
-      title: '快速搭建',
-      items: [
-        { id: 'b1', name: '含混音的无字主轨 MP4', use: '主轨和花字都从零秒对齐。', track: '口播主轨' },
-        { id: 'b2', name: '透明花字 MOV', use: '透明花字是渲染好的视频，直接改字需要重建文本。', track: '动态花字' },
-        { id: 'b3', name: '配套对白字幕 SRT', use: '字幕保留时间码。', track: '对白字幕' },
-      ],
-    },
-    {
-      id: 'audio',
-      title: '单独调音',
-      items: [
-        { id: 'a1', name: '人声 WAV', use: '用独立音轨前，先将主轨静音。', track: '人声' },
-        { id: 'a2', name: '配乐 WAV', use: '和主轨分开调音量。', track: '背景音乐' },
-        { id: 'a3', name: '花字音效 WAV', use: '对应花字的进场和退场标记。', track: '音效' },
-      ],
-    },
-    {
-      id: 'text',
-      title: '需要改字',
-      items: [
-        { id: 't1', name: '全文 SRT', use: '改对白时用这份时间码。', track: '对白字幕' },
-        { id: 't2', name: '重点词时间码', use: '三个加价数字各自有进出场。', track: '动态花字' },
-        { id: 't3', name: '花字进出场清单', use: '每个重点词各有一次入场和一次退场。', track: '音效' },
-      ],
-    },
-    {
-      id: 'cover',
-      title: '封面',
-      items: [
-        { id: 'c1', name: cover.value ? `${cover.value.id} ${cover.value.name}` : '尚未选择封面', use: cover.value ? `${cover.value.line1.text} / ${cover.value.line2.text}` : '请先在封面工作台选一版。', track: '封面' },
-        { id: 'c2', name: `比例 ${task.value?.cover.ratio ?? ''}`, use: '封面比例以工作台当前选择为准。', track: '封面' },
-        { id: 'c3', name: '无字底图与透明标题', use: '底图和标题分开，本轮不导出。', track: '封面' },
-      ],
-    },
-  ]
-})
-
-const reminders = computed(() => {
-  const current = task.value
+  if (!current) return []
   const list: string[] = []
-  if (!current) return list
-  if (!current.cover.selected) list.push('还没有选封面。')
-  for (const segment of current.segments) {
-    for (const keyword of segment.keywords) {
-      if (!keyword.enterSfx || keyword.enterSfx === '无' || !keyword.exitSfx || keyword.exitSfx === '无') {
-        list.push(`花字「${keyword.text}」缺进场或退场声音。`)
-      }
+  if (current.sampleId) list.push('当前为压缩预览，交付前请用原片核对清晰度、文字边缘和肤色')
+  const pending = issues.value.filter(item => !current.reviewDecisions[item.id])
+  if (pending.length) list.push('待复核 · ' + pending.map(item => item.title).join('、'))
+  for (const issue of issues.value) {
+    if (current.reviewDecisions[issue.id]?.startsWith('使用实拍') && !previewUrlOf(current.clipIds?.[issue.id] ?? '')) {
+      list.push(issue.title + ' · 请在剪映重新关联实拍文件')
     }
   }
-  list.push('美颜只是演示参数，没有处理人像。')
-  list.push('分轨包不等于剪映原生草稿。')
+  if (clips.value.some(clip => !clip.segment.text.trim())) list.push('有空白字幕，请回到审片核对')
+  if (cues.value.length && !current.audio.sfx.volume) list.push('花字音效音量为零，请检查进出音效')
+  if (!current.audio.voice.volume) list.push('人声音量为零，请检查混音')
+  if (!cover.value) list.push('未选封面，可在剪映中完成')
+  if (current.draft.noteTags.includes('隐藏人物隐私')) list.push('请逐帧检查隐私遮挡 · ' + (current.draft.privateInfo || '范围待确认'))
+  if (current.draft.noteTags.includes('保留指定原话')) list.push('请核对指定原话 · ' + (current.draft.keepQuote || '内容待确认'))
+  if (current.sampleId && current.draft.ratio !== '9:16') list.push('测试样片为 9:16，目标比例为 ' + current.draft.ratio)
+  for (const cue of cues.value) {
+    if (!cue.text.trim() || !cue.enter || !cue.exit || [cue.enterSfx, cue.exitSfx].some(sound => !sound || sound === '无')) list.push((cue.text || '空花字') + ' · 请补全花字与进出动效、音效')
+  }
   return list
 })
+
+function jump(issueId: string) {
+  const current = task.value
+  const issue = issues.value.find(item => item.id === issueId)
+  if (!current || !issue) return
+  void router.push({ path: `/auto-edit/${current.id}/review`, query: { t: issue.cutStart.toFixed(3), issue: issueId } })
+}
+
+function exportNotes() {
+  const current = task.value
+  if (!current) return
+  const draft = current.draft
+  const rows = [
+    '火源 AI · 本次剪映交接清单（样片演示）',
+    current.name,
+    `${duration.value.toFixed(2)} 秒 · ${current.sampleId ? '9:16 测试样片' : '图文测试'} · 目标 ${draft.ratio}`,
+    [draft.audience, draft.goal, draft.platforms.join('、')].join(' · '),
+    [draft.taboo, ...draft.noteTags, draft.notes, draft.referenceFocus?.length ? '参考 ' + draft.referenceFocus.join('、') : ''].filter(Boolean).join(' · '),
+    '修改意见 · ' + (current.planFeedback || '无'),
+    '模拟质检 · 仅核对设置和时间表，未检测实际画质、声音或隐私',
+    ...warnings.value,
+    '',
+    split.value ? '独立调音，静音主轨，三条 WAV 均对齐 0 秒。' : '快速搭建，保留主轨混音。',
+    '口播主轨和透明花字从 0 秒开始。对白字幕按时间码导入。补镜静音放两者之间。',
+    '',
+    '复核记录',
+    ...issues.value.map(issue => [formatSampleClock(issue.cutStart) + ' – ' + formatSampleClock(issue.cutEnd), issue.title,
+      current.reviewDecisions[issue.id] || (issue.id === 'price' ? '待试听' : '暂留本人，待复核'), issue.detail].join('  ')),
+    '',
+    '人像 · ' + BEAUTY_OPTIONS.find(item => item.id === current.beauty)?.label,
+    `人声 ${current.audio.voice.volume} · 配乐 ${current.audio.music.name} ${current.audio.music.volume} · 音效 ${current.audio.sfx.volume}`,
+    '花字与音效 · 按成片时间',
+    ...cues.value.map(cue => `${cue.text} · ${cue.position} ${cue.color} · ${formatSampleClock(cue.startMs / 1000)} ${cue.enter} / ${cue.enterSfx} → ${formatSampleClock(cue.out)} ${cue.exit} / ${cue.exitSfx}`),
+    '对白字幕',
+    ...clips.value.map(clip => formatSampleClock(clip.startMs / 1000) + '  ' + clip.segment.text),
+    '',
+    ...(cover.value ? [`封面 ${current.cover.ratio} · 方向 ${current.cover.selected}`, cover.value.line1.text, cover.value.line2.text] : ['封面未选']),
+  ]
+  const blob = new Blob(['\ufeff' + rows.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const link = document.createElement('a')
+  link.download = '口播剪辑-交接清单.txt'
+  link.href = URL.createObjectURL(blob)
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
 
 function finish() {
   const current = task.value
   if (!current) return
   finishDemo(current)
-  ElMessage.success('已保存演示结果，未生成文件')
+  ElMessage.success('已保存演示结果')
   void router.push('/auto-edit')
 }
+
+defineExpose({ exportNotes })
 </script>
 
 <template>
-  <div v-if="task" class="ae-handoff">
-    <p class="ae-section-title">剪映交接</p>
-    <p class="ae-muted">{{ projectById(task.projectId)?.name }} · {{ task.name }} · {{ task.cover.ratio }} · {{ formatClock(duration) }}</p>
-    <p class="ae-muted">封面：{{ cover ? cover.line1.text + ' / ' + cover.line2.text : '尚未选择' }}</p>
-    <p class="ae-muted">主轨和花字从零秒对齐，补镜放在二者之间，字幕保留时间码。用独立音轨前先将主轨静音。透明花字是渲染好的视频，直接改字需重建文本。分轨包不等于剪映原生草稿。</p>
-    <section v-for="group in groups" :key="group.id" class="ae-group">
-      <p class="ae-section-title">{{ group.title }}</p>
-      <button v-for="item in group.items" :key="item.id" type="button" class="ae-hand-item" @click="openId = openId === item.id ? '' : item.id">
-        <span class="ae-card-title">{{ item.name }}</span>
-        <span v-if="openId === item.id" class="ae-muted">用途：{{ item.use }} · 轨道：{{ item.track }}</span>
-      </button>
-    </section>
-    <div class="ae-inline">
-      <button type="button" class="ae-btn-ghost" @click="drawer = true">预览交接清单</button>
-      <button type="button" class="ae-btn" @click="finish">完成演示</button>
-    </div>
-    <el-drawer v-model="drawer" title="交接清单" size="min(420px, 100%)">
-      <div class="ae-app ae-stack">
-        <p class="ae-muted">下面是这一版会带走的项目。本轮不生成、不下载文件。</p>
-        <p v-for="group in groups" :key="group.id">{{ group.title }}：{{ group.items.map((item) => item.name).join('、') }}</p>
-        <p class="ae-section-title">未解决提醒</p>
-        <p v-for="item in reminders" :key="item" class="ae-muted">{{ item }}</p>
+  <div v-if="task" class="ae-handoff-page">
+    <div class="ae-package">
+      <div class="ae-final-cover">
+        <button v-if="!cover" class="ae-btn-ghost" @click="router.push(`/auto-edit/${task.id}/cover`)">未选封面 · 去设计</button>
+        <CoverCanvas v-else :photo-id="task.cover.photoId" :placeholder="!task.sampleId" :candidate="cover" :ratio="task.cover.ratio" :scale="task.cover.scale" :y="task.cover.ratio === '9:16' ? task.cover.y916 : task.cover.y34" />
       </div>
-    </el-drawer>
+      <div>
+        <div class="ae-between">
+          <h2>剪映轨道顺序</h2>
+          <small>从上到下</small>
+        </div>
+        <div class="ae-layers">
+          <div class="ae-layer"><b>对白字幕</b><span>按原时间码导入</span></div>
+          <div class="ae-layer"><b>透明花字</b><span>从 0 秒开始</span></div>
+          <div class="ae-layer"><b>自摄补镜</b><span>只放在需要的地方，静音</span></div>
+          <div class="ae-layer"><b>口播主轨</b><span>{{ split ? '静音主轨混音' : '保留混音' }}</span></div>
+          <div v-if="split" class="ae-layer"><b>人声 / 配乐 / 音效</b><span>分别对齐 0 秒</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ae-handoff-side">
+      <div>
+        <p class="ae-overline"><Layers :size="16" />剪映交接</p>
+        <h1>把最后的调整留在剪映</h1>
+        <p class="ae-intro">{{ duration.toFixed(2) }} 秒 · {{ task.sampleId ? '9:16 测试样片' : '图文演示' }} · {{ count }} 段口播 · {{ cover ? '封面 ' + task.cover.ratio : '未选封面' }}</p>
+      </div>
+      <div>
+        <div class="ae-seg">
+          <button type="button" :class="{ on: !split }" @click="setSplitAudio(task, false)">快速搭建</button>
+          <button type="button" :class="{ on: split }" @click="setSplitAudio(task, true)">独立调音</button>
+        </div>
+        <div class="ae-handoff-file"><Film :size="19" /><div><b>口播主轨 · MP4</b><small>{{ split ? '主轨静音，避免和独立音轨重叠。' : '无字、无补镜，保留人声、音乐与音效的混音。' }}</small></div></div>
+        <div class="ae-handoff-file"><Layers :size="19" /><div><b>动态花字 · 透明 MOV</b><small>可在剪映中移动或缩放。改字时需重做花字并同步进出音效。</small></div></div>
+        <div class="ae-handoff-file"><Captions :size="19" /><div><b>配套对白 · SRT</b><small>按时间码导入，保留花字的位置，避免重复字幕。</small></div></div>
+        <div v-if="split" class="ae-handoff-file"><Layers :size="19" /><div><b>人声、音乐、音效 · 三条 WAV</b><small>三条音轨分别对齐零点，可独立调节。</small></div></div>
+      </div>
+      <div>
+        <div class="ae-between">
+          <h2>交接备注</h2>
+          <button type="button" class="ae-mini" @click="router.push(`/auto-edit/${task.id}/review`)">返回审片 <ArrowRight :size="14" /></button>
+        </div>
+        <button v-for="issue in issues" :key="issue.id" type="button" class="ae-hand-jump" @click="jump(issue.id)">
+          <span>{{ formatSampleClock(issue.cutStart) }} – {{ formatSampleClock(issue.cutEnd) }}　{{ issue.title }}</span>
+          <span class="ae-tag" :class="{ green: !!task.reviewDecisions[issue.id] }">{{ task.reviewDecisions[issue.id] || '待复核' }}</span>
+        </button>
+      </div>
+      <p v-if="task.planFeedback" class="ae-note">修改意见 · {{ task.planFeedback }}</p>
+      <details class="ae-proof ae-checks" open>
+        <summary>模拟质检 · {{ warnings.length ? warnings.length + ' 项提醒' : '未发现配置缺项' }}</summary>
+        <p class="ae-muted">{{ clips.length }} 句字幕 · {{ cues.length }} 组花字 · 只核对设置与时间表，画质、声音和隐私需人工复看。</p>
+        <p v-for="item in warnings" :key="item" class="ae-note">{{ item }}</p>
+      </details>
+      <p class="ae-note"><Info :size="15" />演示可下载本次交接清单和封面图片。这里展示分轨搭建方法，不生成视频或剪映原生草稿。</p>
+      <button type="button" class="ae-btn-ghost" @click="finish">完成演示</button>
+    </div>
   </div>
 </template>

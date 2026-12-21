@@ -2,10 +2,13 @@
  * 自动剪辑演示的本地状态。
  * 只保存文本、编号和参数，按模块和当前用户隔离，不碰登录与项目缓存。
  */
+import { removePhoto } from './photos'
 import { reactive } from 'vue'
 import { ANALYZE_MS, clearLocalMedia, defaultAudio, EDIT_MS, freshCover, localMediaSnapshot, replaceLocalMedia } from './library'
-import { applyTemplate, buildSeeds, cutFrom, planFrom } from './seed'
-import type { CreateDraft, CutSnapshot, EditMode, SampleMedia, Segment, Task, VersionSnap } from './types'
+import { alignSample } from './demoCut'
+import { usesDingmaSample } from './samplePack'
+import { applyTemplate, buildSeeds, cutFrom, planFrom, templateFor } from './seed'
+import type { CreateDraft, CutSnapshot, EditMode, PlanBackfill, SampleMedia, Segment, Task, VersionSnap } from './types'
 
 interface PersistedShape {
   initialized: boolean
@@ -92,7 +95,7 @@ function load(): void {
   try {
     const raw = localStorage.getItem(storageKey())
     if (!raw) {
-      autoEditState.tasks = buildSeeds()
+      autoEditState.tasks = buildSeeds().map(normalizeTask)
       autoEditState.initialized = true
       replaceLocalMedia([])
       return
@@ -102,12 +105,12 @@ function load(): void {
     autoEditState.tasks = Array.isArray(parsed.tasks) ? parsed.tasks.map(normalizeTask) : []
     replaceLocalMedia(Array.isArray(parsed.localMedia) ? parsed.localMedia : [])
     if (!autoEditState.initialized && autoEditState.tasks.length === 0) {
-      autoEditState.tasks = buildSeeds()
+      autoEditState.tasks = buildSeeds().map(normalizeTask)
       autoEditState.initialized = true
     }
   } catch {
     autoEditState.memoryOnly = true
-    autoEditState.tasks = buildSeeds()
+    autoEditState.tasks = buildSeeds().map(normalizeTask)
     autoEditState.initialized = true
     replaceLocalMedia([])
   }
@@ -121,8 +124,7 @@ export function reconcileTask(task: Task, now = Date.now()): boolean {
       if (task.mode === 'one_click') {
         task.status = 'editing'
         task.phaseStartedAt = task.phaseStartedAt + ANALYZE_MS
-        task.openingId = task.openings[0]?.segmentId ?? task.openingId
-        task.plan = planFrom(task.segments, task.openingId)
+        if (!task.sampleId) task.plan = planFrom(task.segments, task.openingId)
         task.editOrder = [task.openingId, ...task.plan.filter((item) => item.keep).map((item) => item.segmentId)]
         changed = true
       } else {
@@ -168,25 +170,75 @@ function normalizeTask(task: Task): Task {
   task.undo ||= []
   task.redo ||= []
   task.audio ||= defaultAudio()
-  task.cover ||= freshCover()
+  task.cover ||= freshCover(task.projectId)
+  if (task.projectId === 'breakfast' && task.cover.candidates[0]?.name === '订单反差') {
+    task.cover.candidates = freshCover(task.projectId).candidates
+  }
+  task.cover.scale ||= 100
+  task.cover.y34 ||= 69
+  task.cover.y916 ||= 70
   task.openings ||= []
   task.playheadMs ||= 0
   if (!task.understood) {
-    task.understood = { point: '', question: '', quote: '' }
+    task.understood = { point: '', question: '', quote: '', before: '', after: '', limit: '', sourceKind: 'summary', gaps: [] }
   }
+  task.understood.before ||= ''
+  task.understood.after ||= task.understood.point
+  task.understood.limit ||= ''
+  task.understood.sourceKind ||= 'summary'
+  task.understood.gaps ||= []
+  if (task.origin === 'seed' && !task.understood.before) {
+    task.understood = clone(templateFor(task.projectId).understood)
+  }
+  task.planBackfill ||= null
+  if (task.projectId === 'breakfast') {
+    task.sampleId = null
+    const step = task.segments.find(item => item.id === 'seg-bridge')
+    if (step?.scene === 'orders') step.scene = 'talk'
+  }
+  task.sampleId ||= usesDingmaSample(task.projectId, task.draft?.mains ?? []) ? 'dingma-cut' : null
+  task.chapterOrder = task.chapterOrder?.length ? task.chapterOrder : [0, 1, 2, 3, 4]
+  task.chapterExcluded ||= []
+  task.openingChapter = task.openingChapter === 2 ? 2 : 0
+  task.reviewDecisions ||= {}
+  if (task.sampleId && task.segments.some(seg => seg.text !== seg.originalText) && !task.segments.some(seg => seg.id === 'line-0')) {
+    task.versions.push(makeVersion(task, '旧版字幕记录'))
+  }
+  alignSample(task)
+  if (task.status === 'awaiting_plan') task.editOrder = []
+  if (task.status === 'awaiting_review' && !task.editOrder.length) {
+    task.status = 'awaiting_plan'
+    task.step = 'plan'
+  }
+  if (task.lockedCut && !task.lockedCut.chapterOrder) task.lockedCut = cutFrom(task)
   return task
 }
 
 function boot(): void {
   if (typeof window === 'undefined') return
   load()
+  window.addEventListener('pagehide', () => {
+    if (persistTimer) persist()
+  })
   reconcileAll()
   autoEditState.booted = true
   persist()
   const holder = globalThis as { __aeClock?: number }
   if (holder.__aeClock) window.clearInterval(holder.__aeClock)
   holder.__aeClock = window.setInterval(() => {
-    if (reconcileAll()) persist()
+    // 主布局异步加载账号。切换时按原账号落盘，再独立载入新账号，不合并两份数据。
+    const key = `sf_auto_edit_demo_v1:${userKey()}`
+    if (key !== lockedStorageKey) {
+      if (persistTimer) {
+        window.clearTimeout(persistTimer)
+        persistTimer = 0
+        persist()
+      }
+      lockedStorageKey = key
+      load()
+      reconcileAll()
+      persist()
+    } else if (reconcileAll()) persist()
   }, 200)
 }
 
@@ -205,14 +257,21 @@ export function restoreSeeds(): void {
   const seeds = buildSeeds()
   for (const seed of seeds) {
     if (!autoEditState.tasks.some((task) => task.id === seed.id)) {
-      autoEditState.tasks.push(seed)
+      autoEditState.tasks.push(normalizeTask(seed))
     }
   }
   autoEditState.initialized = true
   persist()
 }
 
+function clearPhotos(task: Task) {
+  for (const snap of [task, ...task.versions]) {
+    if (snap.cover.photoId) removePhoto(snap.cover.photoId)
+  }
+}
+
 export function clearDemoData(): void {
+  autoEditState.tasks.forEach(clearPhotos)
   autoEditState.tasks = []
   autoEditState.initialized = true
   clearLocalMedia()
@@ -245,16 +304,34 @@ export function restoreVersion(task: Task, versionId: string): void {
   if (!version) return
   task.versions.push(makeVersion(task, '恢复前快照'))
   task.segments = clone(version.segments)
+  if (task.projectId === 'breakfast') {
+    const step = task.segments.find(item => item.id === 'seg-bridge')
+    if (step?.scene === 'orders') step.scene = 'talk'
+  }
   task.plan = clone(version.plan)
   task.editOrder = [...version.editOrder]
   task.openingId = version.openingId
   task.audio = clone(version.audio)
   task.beauty = version.beauty
   task.cover = clone(version.cover)
-  task.lockedCut = cutFrom(task)
+  if (task.projectId === 'breakfast' && task.cover.candidates[0]?.name === '订单反差') {
+    task.cover.candidates = freshCover(task.projectId).candidates
+  }
+  task.draft.beauty = task.beauty
+  task.chapterOrder = [...(version.chapterOrder ?? [0, 1, 2, 3, 4])]
+  task.chapterExcluded = [...(version.chapterExcluded ?? [])]
+  task.openingChapter = version.openingChapter ?? 0
+  task.reviewDecisions = { ...version.reviewDecisions }
+  task.clipIds = { ...version.clipIds }
+  task.planFeedback = version.planFeedback
+  task.splitAudio = version.splitAudio
+  task.playheadMs = version.playheadMs ?? 0
+  alignSample(task)
   task.undo = []
   task.redo = []
-  if (task.status === 'completed') task.status = 'awaiting_review'
+  task.status = task.editOrder.length ? 'awaiting_review' : 'awaiting_plan'
+  task.step = task.editOrder.length ? 'review' : 'plan'
+  task.lockedCut = task.editOrder.length ? cutFrom(task) : null
   touch(task)
 }
 
@@ -262,7 +339,7 @@ function reopenIfCompleted(task: Task): void {
   if (task.status !== 'completed') return
   task.versions.push(makeVersion(task, '完成时的版本'))
   task.status = 'awaiting_review'
-  task.step = 'review'
+  if (task.step === 'plan') task.step = 'review'
 }
 
 export function beginContentEdit(task: Task): void {
@@ -275,6 +352,7 @@ export function beginContentEdit(task: Task): void {
 export function undoEdit(task: Task): void {
   const previous = task.undo.pop()
   if (!previous) return
+  reopenIfCompleted(task)
   task.redo.push(clone(task.segments))
   task.segments = clone(previous)
   if (task.lockedCut && (task.status === 'awaiting_review' || task.status === 'completed')) {
@@ -286,6 +364,7 @@ export function undoEdit(task: Task): void {
 export function redoEdit(task: Task): void {
   const next = task.redo.pop()
   if (!next) return
+  reopenIfCompleted(task)
   task.undo.push(clone(task.segments))
   task.segments = clone(next)
   if (task.lockedCut && (task.status === 'awaiting_review' || task.status === 'completed')) {
@@ -305,14 +384,12 @@ export function rememberReviewStep(task: Task, step: Task['step']): void {
 export function upsertDraft(draft: CreateDraft, taskId?: string | null): Task {
   const existing = taskId ? getTask(taskId) : null
   if (existing) {
+    if (existing.status !== 'draft') return existing
     existing.draft = clone(draft)
     existing.projectId = draft.projectId || existing.projectId
     existing.name = draft.name.trim() || '未命名剪辑'
     existing.mode = draft.mode
     existing.beauty = draft.beauty
-    if (existing.status !== 'draft' && existing.status !== 'awaiting_plan' && existing.status !== 'failed') {
-      existing.status = existing.status
-    }
     touch(existing)
     return existing
   }
@@ -325,7 +402,7 @@ export function upsertDraft(draft: CreateDraft, taskId?: string | null): Task {
 }
 
 function buildShell(projectId: string, draft: CreateDraft, status: Task['status']): Task {
-  const task = buildSeeds()[0]
+  const task = buildSeeds()[0]!
   const fresh = clone(task)
   fresh.id = newId()
   fresh.origin = 'user'
@@ -353,11 +430,12 @@ function buildShell(projectId: string, draft: CreateDraft, status: Task['status'
 let submitLock = false
 
 export function submitNewTask(draft: CreateDraft, taskId?: string | null): Task | null {
-  if (submitLock) return getTask(taskId ?? '') 
+  if (submitLock) return null
   if (!draft.projectId || draft.mains.length === 0) return null
   submitLock = true
   try {
     const existing = taskId ? getTask(taskId) : null
+    if (existing && existing.status !== 'draft') return null
     const task = existing ?? buildShell(draft.projectId, draft, 'analyzing')
     if (!existing) autoEditState.tasks.push(task)
     task.draft = clone(draft)
@@ -366,6 +444,7 @@ export function submitNewTask(draft: CreateDraft, taskId?: string | null): Task 
     task.mode = draft.mode
     task.beauty = draft.beauty
     applyTemplate(task, draft.projectId)
+    alignSample(task)
     task.status = 'analyzing'
     task.step = 'processing'
     task.phaseStartedAt = Date.now()
@@ -383,15 +462,13 @@ export function submitNewTask(draft: CreateDraft, taskId?: string | null): Task 
 }
 
 export function saveSettings(task: Task, draft: CreateDraft): void {
-  const projectChanged = draft.projectId !== task.projectId
+  if (draft.projectId !== task.projectId || !draft.mains.length) return
+  if (task.draft.mains.join() !== draft.mains.join()) beforePlanChange(task)
+  else if (JSON.stringify(task.draft) !== JSON.stringify(draft)) reopenIfCompleted(task)
   task.draft = clone(draft)
+  task.draft.mode = task.mode
   task.name = draft.name.trim() || task.name
-  task.mode = draft.mode
   task.beauty = draft.beauty
-  if (projectChanged && draft.projectId) {
-    task.projectId = draft.projectId
-    if (task.status === 'draft') applyTemplate(task, draft.projectId)
-  }
   touch(task)
 }
 
@@ -404,18 +481,9 @@ export function renameTask(task: Task, name: string): void {
 }
 
 export function duplicateTask(task: Task): Task {
-  const copy = clone(task)
-  copy.id = newId()
+  const copy = buildShell(task.projectId, task.draft, 'draft')
   copy.name = `${task.name} 副本`
   copy.draft.name = copy.name
-  copy.origin = 'user'
-  copy.createdAt = Date.now()
-  copy.updatedAt = Date.now()
-  copy.undo = []
-  copy.redo = []
-  if (copy.status === 'analyzing' || copy.status === 'editing') {
-    copy.phaseStartedAt = Date.now()
-  }
   autoEditState.tasks.push(copy)
   persist()
   return copy
@@ -429,6 +497,7 @@ export function cancelPhase(task: Task): void {
     return
   }
   if (task.status === 'editing') {
+    task.editOrder = []
     task.status = 'awaiting_plan'
     task.step = 'plan'
     task.phaseStartedAt = null
@@ -437,6 +506,7 @@ export function cancelPhase(task: Task): void {
 }
 
 export function removeTask(task: Task): void {
+  clearPhotos(task)
   if (task.status === 'analyzing' || task.status === 'editing') cancelPhase(task)
   autoEditState.tasks = autoEditState.tasks.filter((item) => item.id !== task.id)
   persist()
@@ -459,6 +529,7 @@ export function backToFix(task: Task): 'draft' | 'plan' {
     return 'draft'
   }
   task.status = 'awaiting_plan'
+  task.editOrder = []
   task.step = 'plan'
   task.phaseStartedAt = null
   touch(task)
@@ -467,6 +538,7 @@ export function backToFix(task: Task): 'draft' | 'plan' {
 
 export function setOpening(task: Task, segmentId: string): void {
   if (task.openingId === segmentId) return
+  beforePlanChange(task)
   const previous = task.openingId
   task.openingId = segmentId
   task.plan = task.plan.filter((item) => item.segmentId !== segmentId)
@@ -485,8 +557,9 @@ export function movePlan(task: Task, segmentId: string, direction: -1 | 1): void
   const index = task.plan.findIndex((item) => item.segmentId === segmentId)
   const target = index + direction
   if (index < 0 || target < 0 || target >= task.plan.length) return
+  beforePlanChange(task)
   const [item] = task.plan.splice(index, 1)
-  task.plan.splice(target, 0, item)
+  if (item) task.plan.splice(target, 0, item)
   touch(task)
 }
 
@@ -497,6 +570,7 @@ export function toggleKeep(task: Task, segmentId: string): void {
     const kept = task.plan.filter((entry) => entry.keep).length
     if (kept <= 0) return
   }
+  beforePlanChange(task)
   item.keep = !item.keep
   touch(task)
 }
@@ -506,13 +580,105 @@ export function keptCount(task: Task): number {
   return body + (task.openingId ? 1 : 0)
 }
 
+/** 把回填方案写进任务。persistNow 为 false 时只改内存，供启动补齐使用。 */
+export function applyPlanBackfill(task: Task, payload: PlanBackfill, persistNow = true): void {
+  reopenIfCompleted(task)
+  task.planBackfill = clone(payload)
+  task.understood = {
+    ...task.understood,
+    point: payload.after,
+    question: payload.before,
+    quote: payload.quote,
+    before: payload.before,
+    after: payload.after,
+    limit: payload.limit,
+    sourceKind: payload.sourceKind,
+    gaps: [...payload.gaps],
+  }
+  task.draft.title = payload.title
+  task.draft.topics = payload.topic
+  if (persistNow) touch(task)
+}
+
+function beforePlanChange(task: Task) {
+  if (task.status === 'completed' || task.status === 'awaiting_review') {
+    task.versions.push(makeVersion(task, '改方案前的版本'))
+  }
+  task.status = 'awaiting_plan'
+  task.step = 'plan'
+  task.editOrder = []
+  task.lockedCut = null
+  task.cover.selected = null
+  task.playheadMs = 0
+}
+
+export function savePlanFeedback(task: Task, note: string) {
+  reopenIfCompleted(task)
+  task.planFeedback = note
+  touch(task)
+}
+
+export function chooseSampleOpening(task: Task, chapterIndex: number): void {
+  const next = chapterIndex === 2 ? 2 : 0
+  if (task.openingChapter === next) return
+  beforePlanChange(task)
+  task.openingChapter = next
+  task.chapterExcluded = task.chapterExcluded.filter((item) => item !== next)
+  task.chapterOrder = [next, ...task.chapterOrder.filter((item) => item !== next)]
+  alignSample(task)
+  touch(task)
+}
+
+export function moveSampleChapter(task: Task, orderIndex: number, direction: -1 | 1): void {
+  const target = orderIndex + direction
+  if (orderIndex <= 0 || target <= 0 || target >= task.chapterOrder.length) return
+  const next = [...task.chapterOrder]
+  const [item] = next.splice(orderIndex, 1)
+  if (item == null) return
+  next.splice(target, 0, item)
+  beforePlanChange(task)
+  task.chapterOrder = next
+  alignSample(task)
+  touch(task)
+}
+
+export function toggleSampleChapter(task: Task, chapterIndex: number): void {
+  if (chapterIndex === task.chapterOrder[0]) return
+  beforePlanChange(task)
+  if (task.chapterExcluded.includes(chapterIndex)) {
+    task.chapterExcluded = task.chapterExcluded.filter((item) => item !== chapterIndex)
+  } else {
+    task.chapterExcluded = [...task.chapterExcluded, chapterIndex]
+  }
+  alignSample(task)
+  touch(task)
+}
+
+export function resetSamplePlan(task: Task): void {
+  if (task.openingChapter === 0 && !task.chapterExcluded.length && task.chapterOrder.join() === '0,1,2,3,4') return
+  beforePlanChange(task)
+  task.chapterOrder = [0, 1, 2, 3, 4]
+  task.chapterExcluded = []
+  task.openingChapter = 0
+  alignSample(task)
+  touch(task)
+}
+
+export function setReviewDecision(task: Task, issueId: string, decision: string): void {
+  reopenIfCompleted(task)
+  task.reviewDecisions = { ...task.reviewDecisions, [issueId]: decision }
+  if (!decision.startsWith('使用实拍')) delete task.clipIds?.[issueId]
+  touch(task)
+}
+
 export function commitPlan(task: Task): void {
   if (task.lockedCut) {
-    task.versions.push(makeVersion(task, '改方案前的版本', task.lockedCut))
+    task.versions.push(makeVersion(task, '改方案前的版本'))
   }
   const body = task.plan.filter((item) => item.keep).map((item) => item.segmentId)
   task.editOrder = [task.openingId, ...body.filter((id) => id !== task.openingId)]
   task.lockedCut = null
+  task.playheadMs = 0
   task.status = 'editing'
   task.step = 'processing'
   task.phaseStartedAt = Date.now()
@@ -558,7 +724,18 @@ export function updateAudio(task: Task, recipe: (audio: Task['audio']) => void):
 
 export function updateCover(task: Task, recipe: (cover: Task['cover']) => void, substantive: boolean): void {
   if (substantive) reopenIfCompleted(task)
+  const oldPhoto = task.cover.photoId
   recipe(task.cover)
+  if (oldPhoto && task.cover.photoId !== oldPhoto && !task.versions.some(v => v.cover.photoId === oldPhoto)) {
+    removePhoto(oldPhoto)
+  }
+  touch(task)
+}
+
+export function setSplitAudio(task: Task, split: boolean) {
+  if (Boolean(task.splitAudio) === split) return
+  reopenIfCompleted(task)
+  task.splitAudio = split
   touch(task)
 }
 

@@ -45,14 +45,14 @@ export function buildTimeline(task: Pick<Task, 'segments' | 'openingId' | 'plan'
 
 export function timelineDuration(clips: TimelineClip[]): number {
   if (clips.length === 0) return 0
-  return clips[clips.length - 1].endMs
+  return clips[clips.length - 1]!.endMs
 }
 
 export function clipAt(clips: TimelineClip[], timeMs: number): TimelineClip | null {
   if (clips.length === 0) return null
   const found = clips.find((clip) => timeMs >= clip.startMs && timeMs < clip.endMs)
   if (found) return found
-  return clips[clips.length - 1]
+  return clips[clips.length - 1] ?? null
 }
 
 export function sfxMarks(clips: TimelineClip[]): SfxMark[] {

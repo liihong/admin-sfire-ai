@@ -45,7 +45,7 @@ function dingmaSegments(): Segment[] {
 function breakfastSegments(): Segment[] {
   const inputs: SegmentInput[] = [
     { id: 'seg-open-a', durationMs: 4000, text: '早餐要热，步骤要少。', roleLabel: '开场', emotion: '干脆', shot: '中景', musicNote: '轻', scene: 'talk', brollHint: '留本人。' },
-    { id: 'seg-bridge', durationMs: 6000, text: '锅热了再放蛋，不要一起倒进去。', roleLabel: '步骤', emotion: '说明', shot: '手部', musicNote: '轻', scene: 'orders', brollHint: '可以补一个锅的示意，本轮没有真实厨房素材。' },
+    { id: 'seg-bridge', durationMs: 6000, text: '锅热了再放蛋，不要一起倒进去。', roleLabel: '步骤', emotion: '说明', shot: '手部', musicNote: '轻', scene: 'talk', brollHint: '可以补一个锅的示意，本轮没有真实厨房素材。' },
     { id: 'seg-open-b', durationMs: 5000, text: '你为什么还在看菜谱？', roleLabel: '反问', emotion: '轻问', shot: '近景', musicNote: '留白', scene: 'question', brollHint: '另一种开头。' },
     { id: 'seg-end', durationMs: 5000, text: '十分钟之内端上桌就行。', roleLabel: '收尾', emotion: '放松', shot: '中景', musicNote: '收住', scene: 'end', brollHint: '留本人。' },
   ]
@@ -121,12 +121,22 @@ function understoodFor(projectId: string): Understood {
       point: '早餐要热，而且步骤必须少到工作日做得完。',
       question: '为什么还要先看完一份很长的菜谱。',
       quote: '锅热了再放蛋，不要一起倒进去。',
+      before: '看之前，观众以为做早餐要先看完一份很长的菜谱。',
+      after: '看到「锅热了再放蛋，不要一起倒进去」之后，会觉得步骤少到工作日做得完。',
+      limit: '只适合工作日的热早餐，不承诺营养搭配或减肥效果。',
+      sourceKind: 'fact',
+      gaps: ['本轮没有真实厨房素材，步骤画面先留本人。'],
     }
   }
   return {
     point: '问得越多的人越不买，真要买的人会直接把购买信息发来。',
     question: '加一点价，客人会不会跑。',
     quote: '加个 20，加个 30，她们直接加 100。',
+    before: '看之前，观众以为问得越细、加一点价，客人就会跑。',
+    after: '看到「加个 20，加个 30，她们直接加 100」之后，会觉得真要买的人会自己把购买信息发来。',
+    limit: '这是顶妈自己的出货经验，不能写成所有宝妈都这样。',
+    sourceKind: 'experience',
+    gaps: ['订单墙只是示意，不能当成真实成交证明。', '封箱只配「你帮我发」。问尺码时没有合适补镜，先留本人。'],
   }
 }
 
@@ -156,8 +166,16 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-export function cutFrom(task: Pick<Task, 'segments' | 'plan' | 'editOrder' | 'openingId' | 'audio' | 'beauty' | 'cover'>): CutSnapshot {
+export function cutFrom(task: Task): CutSnapshot {
   return {
+    chapterOrder: [...task.chapterOrder],
+    chapterExcluded: [...task.chapterExcluded],
+    openingChapter: task.openingChapter,
+    reviewDecisions: { ...task.reviewDecisions },
+    clipIds: { ...task.clipIds },
+    splitAudio: task.splitAudio,
+    planFeedback: task.planFeedback,
+    playheadMs: task.playheadMs,
     segments: clone(task.segments),
     plan: clone(task.plan),
     editOrder: [...task.editOrder],
@@ -200,7 +218,7 @@ function baseTask(partial: {
     editOrder: [],
     audio: defaultAudio(),
     beauty: partial.draft.beauty,
-    cover: freshCover(),
+    cover: freshCover(partial.projectId),
     versions: [],
     lockedCut: null,
     playheadMs: 0,
@@ -209,6 +227,12 @@ function baseTask(partial: {
     failReason: '',
     understood: template.understood,
     openings: template.openings,
+    planBackfill: null,
+    sampleId: partial.projectId === 'dingma' ? 'dingma-cut' : null,
+    chapterOrder: [0, 1, 2, 3, 4],
+    chapterExcluded: [],
+    openingChapter: 0,
+    reviewDecisions: {},
     saveState: 'saved',
     undo: [],
     redo: [],
@@ -280,6 +304,7 @@ export function buildSeeds(): Task[] {
     draft: dingmaDraft('完整样例'),
   })
   review.editOrder = editOrderFrom(review.openingId, review.segments)
+  review.playheadMs = 1020
   const check = review.segments.find((segment) => segment.id === 'seg-check')
   const pack = review.segments.find((segment) => segment.id === 'seg-pack')
   if (check) check.brollId = 'check'
@@ -339,11 +364,20 @@ export function buildSeeds(): Task[] {
 
 export function applyTemplate(task: Task, projectId: string) {
   const template = templateFor(projectId)
+  task.cover = freshCover(projectId)
+  task.clipIds = {}
+  task.planFeedback = ''
   task.segments = template.segments
   task.openings = template.openings
   task.understood = template.understood
   task.openingId = 'seg-open-a'
   task.plan = planFrom(task.segments, task.openingId)
+  task.planBackfill = null
+  task.sampleId = projectId === 'dingma' ? 'dingma-cut' : null
+  task.chapterOrder = [0, 1, 2, 3, 4]
+  task.chapterExcluded = []
+  task.openingChapter = 0
+  task.reviewDecisions = {}
   task.editOrder = []
   task.lockedCut = null
   task.undo = []

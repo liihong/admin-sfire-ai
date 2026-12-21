@@ -1,5 +1,5 @@
 import { inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
-import { onBeforeRouteUpdate, type RouteLocationNormalizedLoaded } from 'vue-router'
+import { onBeforeRouteUpdate, useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
 
 type PageHudApi = {
   hold: () => number
@@ -94,12 +94,20 @@ export function usePageHudHold(untilMounted = false): () => void {
 
   holdNow()
 
-  onBeforeRouteUpdate(() => {
-    holdNow()
-    if (untilMounted) releaseAfterPaint()
-  })
+  if (untilMounted) {
+    const route = useRoute()
+    onMounted(releaseAfterPaint)
+    // 工作区子路由切换时父组件会复用，主布局会重新盖上 HUD，这里在画面就绪后收起
+    watch(() => route.fullPath, () => {
+      holdNow()
+      releaseAfterPaint()
+    })
+  } else {
+    onBeforeRouteUpdate(() => {
+      holdNow()
+    })
+  }
 
-  if (untilMounted) onMounted(releaseAfterPaint)
   onBeforeUnmount(release)
   return release
 }

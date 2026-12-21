@@ -1,120 +1,100 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { AudioLines, ChevronDown, ChevronRight, Headphones, Images, Info, Play, Repeat2, Replace } from 'lucide-vue-next'
+import CutPlayer from './components/CutPlayer.vue'
+import FineTunePanel from './components/FineTunePanel.vue'
 import StoryFrame from './components/StoryFrame.vue'
 import {
-  BEAUTY_OPTIONS,
-  BROLL_OPTIONS,
-  FX_COLORS,
-  FX_POSITIONS,
-  MOTION_IN,
-  MOTION_OUT,
-  MUSIC_OPTIONS,
-  SFX_OPTIONS,
-  brollName,
-} from './model/library'
-import { buildTimeline, clipAt, formatClock, sfxMarks, timelineDuration } from './model/timeline'
-import {
-  getTask,
-  redoEdit,
-  setBeauty,
-  setPlayhead,
-  undoEdit,
-  updateAudio,
-  updateSegment,
-} from './model/store'
-import type { KeywordFx, Segment } from './model/types'
-
-type TrackId = 'fx' | 'caption' | 'broll' | 'voiceover' | 'voice' | 'music' | 'sfx'
+  DINGMA_CUES,
+  DINGMA_PRICE_CUES,
+  chapterAtCutTime, chapterDuration, cutOffset,
+  chapterByIndex,
+  cutDuration,
+  cutTimeOf,
+  formatSampleClock,
+  formatSampleShort,
+  keptChapterIndexes,
+  sampleStripSrc,
+  sourceTimeOf,
+} from './model/samplePack'
+import { DINGMA_PEAKS } from './model/samplePeaks'
+import { reviewIssues } from './model/demoCut'
+import { buildTimeline, clipAt, formatClock } from './model/timeline'
+import { mediaById, previewUrlOf, rememberLocalMedia } from './model/library'
+import { getTask, setPlayhead, setReviewDecision } from './model/store'
 
 const route = useRoute()
 const task = computed(() => getTask(String(route.params.taskId ?? '')))
-const clips = computed(() => (task.value ? buildTimeline(task.value) : []))
-const durationMs = computed(() => timelineDuration(clips.value))
-const playhead = computed(() => task.value?.playheadMs ?? 0)
-const activeClip = computed(() => clipAt(clips.value, playhead.value))
-const marks = computed(() => sfxMarks(clips.value))
+const sample = computed(() => task.value?.sampleId === 'dingma-cut')
+const order = computed(() => task.value?.chapterOrder ?? [0, 1, 2, 3, 4])
+const excluded = computed(() => task.value?.chapterExcluded ?? [])
+const openingChapter = computed(() => task.value?.openingChapter ?? 0)
+const duration = computed(() => cutDuration(order.value, excluded.value, openingChapter.value))
+const kept = computed(() => keptChapterIndexes(order.value, excluded.value))
 
-const selectedSegmentId = ref<string | null>(null)
-const selectedTrack = ref<TrackId | null>(null)
-const selectedKeywordId = ref<string | null>(null)
-const captionMode = ref<'text' | 'plain'>('text')
-const mainOnly = ref(false)
-const looping = ref(false)
+const playhead = ref(0)
+const wordsRef = ref<HTMLElement | null>(null)
 const playing = ref(false)
-const pxPerSec = ref(48)
-const pickerOpen = ref(false)
-const phoneTab = ref<'script' | 'media' | 'adjust' | 'timeline'>('script')
-const mediumDrawer = ref<'left' | 'right' | null>(null)
-const phoneLayout = ref(false)
-const mediumLayout = ref(false)
-
-function syncLayout() {
-  phoneLayout.value = window.innerWidth < 768
-  mediumLayout.value = window.innerWidth >= 768 && window.innerWidth < 1100
+const muted = ref(false)
+const looping = ref(false)
+const clean = ref(false)
+const fxOnly = ref(false)
+const openIssue = ref(0)
+const focusCue = ref(-1)
+const fineOpen = ref(false)
+const clips = computed(() => task.value ? buildTimeline(task.value) : [])
+const proposed = ref<Record<string, string>>({})
+const available = computed(() => task.value?.draft.brolls.filter(id => !!previewUrlOf(id)) ?? [])
+function clipFor(issueId: string) {
+  const id = proposed.value[issueId] || task.value?.clipIds?.[issueId]
+  if (!id || !previewUrlOf(id)) return null
+  return { id, url: previewUrlOf(id)!, name: mediaById(id)?.name ?? '本地视频' }
 }
-const historyArmed = ref(false)
-
 let raf = 0
 let lastTs = 0
+let loopRange: [number, number] | null = null
 
-const selectedSegment = computed(() => {
-  const id = selectedSegmentId.value ?? activeClip.value?.segment.id ?? null
-  return task.value?.segments.find((segment) => segment.id === id) ?? null
+const lines = computed(() => clips.value.map(clip => ({
+  start: clip.segment.sourceStartMs / 1000, end: (clip.segment.sourceStartMs + clip.segment.durationMs) / 1000,
+  text: clip.segment.originalText, caption: clip.segment.text, cut: clip.startMs / 1000,
+})))
+const issues = computed(() => task.value ? reviewIssues(task.value) : [])
+const priceCues = computed(() => {
+  const keywords = clips.value.flatMap(clip => clip.keywords)
+  return DINGMA_PRICE_CUES.map(cue => ({ ...cue, text: keywords.find(word => word.id === cue.id)?.text ?? cue.text }))
 })
+const confirmedCount = computed(() => issues.value.filter((issue) => task.value?.reviewDecisions[issue.id]).length)
+const sourceNow = computed(() => sourceTimeOf(order.value, excluded.value, openingChapter.value, playhead.value))
+const activeLine = computed(() => lines.value.find((line) => sourceNow.value >= line.start && sourceNow.value < line.end) ?? lines.value[0] ?? null)
 
-const selectedKeyword = computed(() => {
-  const segment = selectedSegment.value
-  if (!segment || !selectedKeywordId.value) return null
-  return segment.keywords.find((item) => item.id === selectedKeywordId.value) ?? null
-})
-
-const showCaption = computed(() => !mainOnly.value && captionMode.value === 'text')
-const showFx = computed(() => !mainOnly.value && captionMode.value === 'text')
-
-function seek(ms: number) {
+function persist() {
   const current = task.value
   if (!current) return
-  setPlayhead(current, ms, durationMs.value)
-  const clip = clipAt(clips.value, current.playheadMs)
-  if (clip) selectedSegmentId.value = clip.segment.id
+  setPlayhead(current, Math.round(playhead.value * 1000), Math.round(duration.value * 1000))
 }
 
-function selectSegment(segment: Segment, track: TrackId = 'caption') {
-  selectedSegmentId.value = segment.id
-  selectedTrack.value = track
-  selectedKeywordId.value = null
-  const clip = clips.value.find((item) => item.segment.id === segment.id)
-  if (clip) seek(clip.startMs)
-  requestAnimationFrame(() => {
-    document.getElementById(`ae-line-${segment.id}`)?.scrollIntoView({ block: 'nearest' })
-  })
-}
-
-function selectKeyword(segmentId: string, keywordId: string, timeMs: number) {
-  selectedSegmentId.value = segmentId
-  selectedKeywordId.value = keywordId
-  selectedTrack.value = 'fx'
-  seek(timeMs)
+function seek(time: number) {
+  playhead.value = Math.min(Math.max(0, time), Math.max(0, duration.value - 0.001))
+  persist()
 }
 
 function tick(now: number) {
-  const current = task.value
-  if (!playing.value || !current) return
-  const delta = lastTs ? now - lastTs : 0
+  if (!playing.value) return
+  const delta = lastTs ? (now - lastTs) / 1000 : 0
   lastTs = now
-  let next = current.playheadMs + delta
-  const clip = clipAt(clips.value, current.playheadMs)
-  if (looping.value && clip) {
-    if (next >= clip.endMs) next = clip.startMs
-  } else if (next >= durationMs.value) {
-    next = durationMs.value
-    playing.value = false
-  }
-  setPlayhead(current, next, durationMs.value)
-  const following = clipAt(clips.value, current.playheadMs)
-  if (following) selectedSegmentId.value = following.segment.id
-  if (playing.value) raf = requestAnimationFrame(tick)
+  const limit = loopRange?.[1] ?? duration.value
+  const next = playhead.value + delta
+  if (next >= limit - 0.01) {
+    if (loopRange) seek(loopRange[0])
+    else {
+      playing.value = false
+      seek(Math.max(0, duration.value - 0.012))
+      return
+    }
+  } else seek(next)
+  raf = requestAnimationFrame(tick)
 }
 
 function togglePlay() {
@@ -124,390 +104,348 @@ function togglePlay() {
     cancelAnimationFrame(raf)
     return
   }
-  if (playhead.value >= durationMs.value) seek(0)
+  if (playhead.value >= duration.value - 0.02) seek(0)
+  cancelAnimationFrame(raf)
   playing.value = true
   lastTs = 0
   raf = requestAnimationFrame(tick)
 }
 
-function pause() {
-  playing.value = false
-  lastTs = 0
+function toggleLoop() {
+  if (looping.value) {
+    loopRange = null
+    looping.value = false
+    fxOnly.value = false
+    return
+  }
+  const index = chapterAtCutTime(order.value, excluded.value, openingChapter.value, playhead.value)
+  const start = cutOffset(order.value, excluded.value, openingChapter.value, index)
+  loopRange = [start, start + chapterDuration(index, openingChapter.value)]
+  looping.value = true
+}
+
+function jump(time: number) {
   cancelAnimationFrame(raf)
+  focusCue.value = -1
+  playing.value = false
+  loopRange = null
+  looping.value = false
+  fxOnly.value = false
+  seek(time)
+  const hit = issues.value.findIndex((issue) => sourceNow.value >= issue.start && sourceNow.value < issue.end)
+  if (hit >= 0) openIssue.value = hit
 }
 
-function stepSentence(direction: -1 | 1) {
-  const index = clips.value.findIndex((clip) => clip.segment.id === (activeClip.value?.segment.id ?? ''))
-  const next = clips.value[index + direction]
-  if (next) selectSegment(next.segment)
+function openReview(index: number) {
+  const issue = issues.value[index]
+  if (!issue) return
+  openIssue.value = index
+  focusCue.value = -1
+  jump(cutTimeOf(order.value, excluded.value, openingChapter.value, issue.start))
 }
 
-function onKey(event: KeyboardEvent) {
-  const target = event.target as HTMLElement
-  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable) return
-  if (event.code === 'Space') {
-    event.preventDefault()
-    togglePlay()
-  }
+function audition(index: number, sound = false) {
+  const issue = issues.value[index]
+  if (!issue) return
+  openIssue.value = index
+  fxOnly.value = sound
+  muted.value = false
+  clean.value = false
+  loopRange = [issue.cutStart, issue.cutEnd]
+  looping.value = true
+  seek(loopRange[0])
+  if (!playing.value) togglePlay()
 }
 
-function onRuler(event: PointerEvent) {
-  const body = event.currentTarget as HTMLElement
-  const rect = body.getBoundingClientRect()
-  const x = event.clientX - rect.left
-  seek(Math.round((x / pxPerSec.value) * 1000))
+function cueTo(index: number) {
+  const cue = DINGMA_PRICE_CUES[index]
+  if (!cue) return
+  focusCue.value = index
+  muted.value = false
+  clean.value = false
+  const start = Math.max(0, cutTimeOf(order.value, excluded.value, openingChapter.value, cue.start) - 0.1)
+  loopRange = [start, Math.min(duration.value, cutTimeOf(order.value, excluded.value, openingChapter.value, cue.end) + 0.1)]
+  looping.value = true
+  seek(start)
+  if (!playing.value) togglePlay()
 }
 
-function patchSegment(recipe: (segment: Segment) => void, record: boolean) {
+function decide(issueId: string, decision: string) {
   const current = task.value
-  const segment = selectedSegment.value
-  if (!current || !segment) return
-  updateSegment(current, segment.id, recipe, record)
-}
-
-function onSubtitle(event: Event) {
-  const value = (event.target as HTMLTextAreaElement).value
-  patchSegment((segment) => {
-    segment.text = value
-  }, !historyArmed.value)
-  historyArmed.value = true
-}
-
-function restoreLine() {
-  patchSegment((segment) => {
-    segment.text = segment.originalText
-  }, true)
-}
-
-function setBroll(id: string | null) {
-  patchSegment((segment) => {
-    segment.brollId = id
-  }, true)
-  pickerOpen.value = false
-  selectedTrack.value = 'broll'
-}
-
-function patchKeyword(recipe: (keyword: KeywordFx) => void) {
-  const keywordId = selectedKeywordId.value
-  if (!keywordId) return
-  patchSegment((segment) => {
-    const keyword = segment.keywords.find((item) => item.id === keywordId)
-    if (keyword) recipe(keyword)
-  }, true)
-}
-
-function applyPushIn() {
-  patchSegment((segment) => {
-    segment.shot = '推近'
-  }, true)
-}
-
-const missingSfx = computed(() => {
-  const keyword = selectedKeyword.value
-  if (!keyword) return ''
-  if (!keyword.enterSfx || keyword.enterSfx === '无' || !keyword.exitSfx || keyword.exitSfx === '无') {
-    return '这个花字还缺进场或退场声音。普通对白不需要音效。'
+  if (!current) return
+  const clip = clipFor(issueId)
+  setReviewDecision(current, issueId, decision)
+  if (clip && decision.startsWith('使用实拍')) {
+    current.clipIds = { ...current.clipIds, [issueId]: clip.id }
   }
-  return ''
+  delete proposed.value[issueId]
+  if (playing.value) togglePlay()
+  if (looping.value) toggleLoop()
+}
+
+function propose(issueId: string, url: string, id: string, file?: File) {
+  const issue = issues.value.find(item => item.id === issueId)
+  if (!issue) return
+  const probe = document.createElement('video')
+  probe.preload = 'metadata'
+  probe.onloadedmetadata = () => {
+    if (!Number.isFinite(probe.duration) || probe.duration < issue.end - issue.start || !probe.videoWidth) {
+      if (file) URL.revokeObjectURL(url)
+      ElMessage.warning('请选择时长足够的实拍视频')
+      return
+    }
+    if (file) rememberLocalMedia({ id, name: file.name, group: 'broll', durationLabel: probe.duration.toFixed(2) + ' 秒', ratio: '本机', scene: 'talk', projects: [] }, url)
+    proposed.value[issueId] = id
+    audition(issues.value.findIndex(item => item.id === issueId))
+  }
+  probe.onerror = () => {
+    if (file) URL.revokeObjectURL(url)
+    ElMessage.error('视频无法播放，请更换素材')
+  }
+  probe.src = url
+}
+
+function pickClip(issueId: string) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'video/*'
+  input.onchange = () => {
+    const file = input.files?.[0]
+    if (file) propose(issueId, URL.createObjectURL(file), 'clip-' + crypto.randomUUID(), file)
+  }
+  input.click()
+}
+
+function onTrack(event: MouseEvent) {
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  jump(((event.clientX - box.left) / box.width) * duration.value)
+}
+
+const strip = computed(() => Array.from({ length: 32 }, (_, index) => sampleStripSrc(sourceTimeOf(order.value, excluded.value, openingChapter.value, duration.value * index / 32))))
+const waves = computed(() => Array.from({ length: 380 }, (_, index) => {
+  const source = sourceTimeOf(order.value, excluded.value, openingChapter.value, duration.value * index / 380)
+  return DINGMA_PEAKS[Math.floor(source / 59.5 * 500)] ?? 8
+}))
+const overlayIssue = computed(() => {
+  if (clean.value) return null
+  const issue = issues.value.find(item => sourceNow.value >= item.start && sourceNow.value < item.end)
+  if (!issue) return null
+  const clip = clipFor(issue.id)
+  if (!clip) return null
+  return { url: clip.url, offset: sourceNow.value - issue.start }
 })
+const fxMarks = computed(() => DINGMA_CUES.filter((cue) => kept.value.some((index) => {
+  const chapter = chapterByIndex(index, openingChapter.value)
+  return cue.start >= chapter.start && cue.start < chapter.end
+})).map((cue) => ({
+  ...cue,
+  left: (cutTimeOf(order.value, excluded.value, openingChapter.value, cue.start) / duration.value) * 100,
+  width: Math.max(0.4, ((cue.end - cue.start) / duration.value) * 100),
+})))
 
 watch(() => route.query.t, (value) => {
-  if (typeof value !== 'string' || !task.value) return
+  if (typeof value !== 'string') return
   const seconds = Number(value)
-  if (Number.isFinite(seconds)) seek(Math.round(seconds * 1000))
+  if (Number.isFinite(seconds)) jump(seconds)
+  const target = issues.value.findIndex(item => item.id === route.query.issue)
+  if (target >= 0) openIssue.value = target
 }, { immediate: true })
 
-watch(playhead, () => {
-  const clip = activeClip.value
-  if (!clip) return
-  requestAnimationFrame(() => {
-    document.getElementById(`ae-line-${clip.segment.id}`)?.scrollIntoView({ block: 'nearest' })
-  })
-})
+function followLine() {
+  const root = wordsRef.value
+  const selected = root?.querySelector('.ae-spoken.sel') as HTMLElement | null
+  if (!root || !selected) return
+  if (selected.offsetTop < root.scrollTop || selected.offsetTop + selected.offsetHeight > root.scrollTop + root.clientHeight) {
+    root.scrollTop = selected.offsetTop - 90
+  }
+}
+
+watch(activeLine, followLine, { flush: 'post' })
+
+function onKey(event: KeyboardEvent) {
+  if (event.code !== 'Space' || !sample.value || document.querySelector('.el-overlay:not([style*="display: none"])')) return
+  const tag = (event.target as HTMLElement | null)?.tagName
+  if (tag && ['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'SUMMARY'].includes(tag)) return
+  event.preventDefault()
+  togglePlay()
+}
 
 onMounted(() => {
-  syncLayout()
-  window.addEventListener('resize', syncLayout)
   window.addEventListener('keydown', onKey)
-  if (task.value && !selectedSegmentId.value) {
-    const clip = clipAt(clips.value, task.value.playheadMs)
-    if (clip) selectedSegmentId.value = clip.segment.id
-  }
+  if (typeof route.query.t !== 'string') jump((task.value?.playheadMs ?? 0) / 1000)
+  followLine()
 })
 
 onBeforeUnmount(() => {
-  pause()
+  playing.value = false
+  cancelAnimationFrame(raf)
   window.removeEventListener('keydown', onKey)
-  window.removeEventListener('resize', syncLayout)
 })
 
 onBeforeRouteLeave(() => {
-  pause()
+  playing.value = false
 })
 
-const laneWidth = computed(() => Math.max(640, (durationMs.value / 1000) * pxPerSec.value))
 </script>
 
 <template>
-  <div v-if="task" class="ae-review">
-    <aside class="ae-col" :data-show="(phoneLayout && (phoneTab === 'script' || phoneTab === 'media')) || (mediumLayout && mediumDrawer === 'left')">
-      <p class="ae-section-title">原话</p>
-      <button
-        v-for="clip in clips"
-        :id="`ae-line-${clip.segment.id}`"
-        :key="clip.segment.id"
-        type="button"
-        class="ae-line"
-        :aria-current="activeClip?.segment.id === clip.segment.id ? 'true' : undefined"
-        @click="selectSegment(clip.segment, 'caption')"
-      >
-        <span class="ae-muted">{{ formatClock(clip.startMs) }}</span>
-        <span>{{ clip.segment.text }}</span>
-      </button>
-      <p class="ae-section-title">自摄补镜示例</p>
-      <button
-        v-for="item in BROLL_OPTIONS"
-        :key="item.id"
-        type="button"
-        class="ae-choice"
-        @click="selectedTrack = 'broll'; pickerOpen = true"
-      >
-        <span class="ae-card-title">{{ item.name }}</span>
-        <span class="ae-muted">{{ item.hint }}</span>
-      </button>
-    </aside>
-
-    <section class="ae-stage-wrap">
-      <div class="ae-inline">
-        <button type="button" class="ae-btn-ghost" @click="mediumDrawer = mediumDrawer === 'left' ? null : 'left'">台词 / 素材</button>
-        <button type="button" class="ae-btn-ghost" @click="mediumDrawer = mediumDrawer === 'right' ? null : 'right'">调整</button>
-      </div>
-      <div class="ae-stage-frame">
-        <StoryFrame
-          :segment="activeClip?.segment ?? null"
-          :playhead-ms="playhead"
-          :clip-start-ms="activeClip?.startMs ?? 0"
-          :show-caption="showCaption"
-          :show-fx="showFx"
-          :main-only="mainOnly"
-          :keywords="activeClip?.keywords ?? []"
-        />
-      </div>
-      <p class="ae-muted">{{ formatClock(playhead) }} / {{ formatClock(durationMs) }} · 示例画面，没有真实播放</p>
-      <div class="ae-inline">
-        <button type="button" class="ae-btn" @click="togglePlay">{{ playing ? '暂停' : '播放' }}</button>
-        <button type="button" class="ae-btn-ghost" @click="stepSentence(-1)">前一句</button>
-        <button type="button" class="ae-btn-ghost" @click="stepSentence(1)">后一句</button>
-        <button type="button" class="ae-btn-ghost" :aria-pressed="looping" @click="looping = !looping">循环本段</button>
-      </div>
-      <div class="ae-inline">
-        <button type="button" class="ae-btn-ghost" :aria-pressed="captionMode === 'text'" @click="captionMode = 'text'">带字</button>
-        <button type="button" class="ae-btn-ghost" :aria-pressed="captionMode === 'plain'" @click="captionMode = 'plain'">无字</button>
-        <button type="button" class="ae-btn-ghost" :aria-pressed="mainOnly" @click="mainOnly = !mainOnly">只看主轨</button>
-      </div>
-    </section>
-
-    <aside class="ae-col ae-col-right" :data-show="(phoneLayout && phoneTab === 'adjust') || (mediumLayout && mediumDrawer === 'right')">
-      <p class="ae-section-title">当前片段</p>
-      <p v-if="selectedSegment">{{ selectedSegment.text }}</p>
-      <p class="ae-muted">镜头 {{ selectedSegment?.shot }} · 补镜 {{ brollName(selectedSegment?.brollId ?? null) }}</p>
-
-      <template v-if="selectedTrack === 'broll' || pickerOpen">
-        <p class="ae-section-title">补镜</p>
-        <p class="ae-muted">{{ selectedSegment?.brollHint }}</p>
-        <button v-for="item in BROLL_OPTIONS" :key="item.id" type="button" class="ae-choice" @click="setBroll(item.id)">
-          <span class="ae-card-title">{{ item.name }}</span>
-          <span class="ae-muted">{{ item.hint }}</span>
-        </button>
-        <button type="button" class="ae-btn-ghost" @click="setBroll(null)">移除补镜，露出本人</button>
-      </template>
-
-      <template v-else-if="selectedTrack === 'fx' && selectedKeyword">
-        <p class="ae-section-title">花字 {{ selectedKeyword.text }}</p>
-        <label class="ae-field">词组<input class="ae-input" :value="selectedKeyword.text" @change="patchKeyword((keyword) => { keyword.text = ($event.target as HTMLInputElement).value })" /></label>
-        <div class="ae-inline">
-          <button v-for="color in FX_COLORS" :key="color.id" type="button" class="ae-btn-ghost" @click="patchKeyword((keyword) => { keyword.color = color.value })">{{ color.label }}</button>
+  <div v-if="task && sample" class="ae-review-page">
+    <div class="ae-review-top">
+      <div class="ae-words">
+        <div class="ae-between">
+          <h2>口播原话</h2>
+          <small>点击定位</small>
         </div>
-        <div class="ae-inline">
-          <button v-for="pos in FX_POSITIONS" :key="pos.id" type="button" class="ae-btn-ghost" @click="patchKeyword((keyword) => { keyword.position = pos.id })">{{ pos.label }}</button>
+        <div ref="wordsRef" class="ae-scroll">
+          <button
+            v-for="line in lines"
+            :key="line.start + line.text"
+            type="button"
+            class="ae-spoken"
+            :class="{ sel: activeLine?.start === line.start }"
+            @click="jump(line.cut)"
+          >
+            <small>{{ formatSampleShort(line.cut) }}</small>{{ line.text }}
+            <small v-if="line.caption !== line.text" class="ae-tag">字幕已改</small>
+          </button>
         </div>
-        <label class="ae-field">入场动效
-          <select class="ae-input" :value="selectedKeyword.enter" @change="patchKeyword((keyword) => { keyword.enter = ($event.target as HTMLSelectElement).value })">
-            <option v-for="item in MOTION_IN" :key="item">{{ item }}</option>
-          </select>
-        </label>
-        <label class="ae-field">退场动效
-          <select class="ae-input" :value="selectedKeyword.exit" @change="patchKeyword((keyword) => { keyword.exit = ($event.target as HTMLSelectElement).value })">
-            <option v-for="item in MOTION_OUT" :key="item">{{ item }}</option>
-          </select>
-        </label>
-        <label class="ae-field">入场音效
-          <select class="ae-input" :value="selectedKeyword.enterSfx" @change="patchKeyword((keyword) => { keyword.enterSfx = ($event.target as HTMLSelectElement).value })">
-            <option v-for="item in SFX_OPTIONS" :key="item">{{ item }}</option>
-          </select>
-        </label>
-        <label class="ae-field">退场音效
-          <select class="ae-input" :value="selectedKeyword.exitSfx" @change="patchKeyword((keyword) => { keyword.exitSfx = ($event.target as HTMLSelectElement).value })">
-            <option v-for="item in SFX_OPTIONS" :key="item">{{ item }}</option>
-          </select>
-        </label>
-        <p v-if="missingSfx" class="ae-error">{{ missingSfx }}</p>
-        <p class="ae-muted">这里只改演示标记，不会合成声音。</p>
-      </template>
-
-      <template v-else-if="selectedTrack === 'voice' || selectedTrack === 'music' || selectedTrack === 'sfx'">
-        <p class="ae-section-title">声音</p>
-        <template v-if="selectedTrack === 'voice'">
-          <label class="ae-field">人声 {{ task.audio.voice.name }}
-            <input class="ae-input" type="range" min="0" max="100" :value="task.audio.voice.volume" @input="updateAudio(task, (audio) => { audio.voice.volume = Number(($event.target as HTMLInputElement).value) })" />
-          </label>
-          <button type="button" class="ae-btn-ghost" @click="updateAudio(task, (audio) => { audio.voice.muted = !audio.voice.muted })">{{ task.audio.voice.muted ? '取消静音' : '静音' }}</button>
-        </template>
-        <template v-else-if="selectedTrack === 'music'">
-          <label class="ae-field">曲目
-            <select class="ae-input" :value="task.audio.music.name" @change="updateAudio(task, (audio) => { audio.music.name = ($event.target as HTMLSelectElement).value })">
-              <option v-for="item in MUSIC_OPTIONS" :key="item">{{ item }}</option>
-            </select>
-          </label>
-          <input class="ae-input" type="range" min="0" max="100" :value="task.audio.music.volume" @input="updateAudio(task, (audio) => { audio.music.volume = Number(($event.target as HTMLInputElement).value) })" />
-          <button type="button" class="ae-btn-ghost" @click="updateAudio(task, (audio) => { audio.music.muted = !audio.music.muted })">{{ task.audio.music.muted ? '取消静音' : '静音' }}</button>
-        </template>
-        <template v-else>
-          <p>音效轨：{{ task.audio.sfx.name }}</p>
-          <input class="ae-input" type="range" min="0" max="100" :value="task.audio.sfx.volume" @input="updateAudio(task, (audio) => { audio.sfx.volume = Number(($event.target as HTMLInputElement).value) })" />
-          <button type="button" class="ae-btn-ghost" @click="updateAudio(task, (audio) => { audio.sfx.muted = !audio.sfx.muted })">{{ task.audio.sfx.muted ? '取消静音' : '静音' }}</button>
-        </template>
-        <p class="ae-muted">只改模拟参数，不调用音频服务。</p>
-      </template>
-
-      <template v-else-if="selectedTrack === 'voiceover'">
-        <p class="ae-section-title">口播主轨</p>
-        <div class="ae-inline">
-          <button v-for="item in BEAUTY_OPTIONS" :key="item.id" type="button" class="ae-btn-ghost" :aria-pressed="task.beauty === item.id" @click="setBeauty(task, item.id)">{{ item.label }}</button>
+      </div>
+      <CutPlayer
+        :order="order"
+        :excluded="excluded"
+        :opening-chapter="openingChapter"
+        :playhead="playhead"
+        :playing="playing"
+        :muted="muted"
+        :looping="looping"
+        :clean="clean"
+        title="初剪预览"
+        :fx-only="fxOnly"
+        :overlay-src="overlayIssue?.url ?? null"
+        :overlay-offset="overlayIssue?.offset ?? 0"
+        :badge="overlayIssue ? '实拍试放 · 静音' : (fxOnly ? '只听花字音效' : (clean ? '无字主轨' : '带字预览'))"
+        show-mode-switch
+        @seek="jump"
+        @toggle="togglePlay"
+        @skip-start="jump(0)"
+        @toggle-loop="toggleLoop"
+        @toggle-mute="muted = !muted"
+        @change-clean="clean = $event"
+      />
+      <div class="ae-inspect">
+        <div class="ae-between">
+          <h2>重点复核</h2>
+          <span class="ae-tag warm">{{ confirmedCount }} / {{ issues.length }} 已确认</span>
         </div>
-        <p class="ae-muted">仅演示参数，未处理人像。五官和真实肤质都还在。</p>
-      </template>
-
-      <template v-else>
-        <p class="ae-section-title">字幕</p>
-        <textarea class="ae-area" :value="selectedSegment?.text ?? ''" @input="onSubtitle" @blur="historyArmed = false" />
-        <button type="button" class="ae-btn-ghost" @click="restoreLine">恢复原句</button>
-        <button type="button" class="ae-btn-ghost" @click="pickerOpen = true; selectedTrack = 'broll'">添加补镜</button>
-        <p class="ae-muted">普通对白无需音效。</p>
-        <label class="ae-field">修改意见
-          <textarea class="ae-area" :value="selectedSegment?.note ?? ''" @input="patchSegment((segment) => { segment.note = ($event.target as HTMLTextAreaElement).value }, false)" />
-        </label>
-        <p class="ae-muted">作用范围：当前句。自由文本只保存备注，不会假装理解。</p>
-        <button type="button" class="ae-btn-ghost" @click="applyPushIn">把这一句推近一点</button>
-        <p v-if="selectedSegment?.shot === '推近'" class="ae-muted">建议摘要：这一句的镜头已标成推近。</p>
-      </template>
-    </aside>
-
-    <div class="ae-tabs">
-      <button type="button" class="ae-btn-ghost" :aria-pressed="phoneTab === 'script'" @click="phoneTab = 'script'">台词</button>
-      <button type="button" class="ae-btn-ghost" :aria-pressed="phoneTab === 'media'" @click="phoneTab = 'media'">素材</button>
-      <button type="button" class="ae-btn-ghost" :aria-pressed="phoneTab === 'adjust'" @click="phoneTab = 'adjust'">调整</button>
-      <button type="button" class="ae-btn-ghost" :aria-pressed="phoneTab === 'timeline'" @click="phoneTab = 'timeline'">时间线</button>
+        <p v-if="!issues.length" class="ae-note">没有待复核项，可以从头看一遍。</p>
+        <div v-for="(issue, index) in issues" :key="issue.id" class="ae-issue" :class="{ open: openIssue === index }">
+          <button type="button" @click="openReview(index)">
+            <AudioLines v-if="issue.id === 'price'" :size="18" />
+            <Images v-else :size="18" />
+            <div>
+              <b>{{ issue.title }}</b><br>
+              <small>{{ formatSampleClock(issue.cutStart) }} – {{ formatSampleClock(issue.cutEnd) }}</small>
+            </div>
+            <span class="ae-cut-space" />
+            <span v-if="task.reviewDecisions[issue.id]" class="ae-tag green">已选</span>
+            <ChevronDown v-if="openIssue === index" :size="15" />
+            <ChevronRight v-else :size="15" />
+          </button>
+          <div v-if="openIssue === index" class="ae-issue-body">
+            <p>{{ issue.detail }}</p>
+            <template v-if="issue.id === 'price'">
+              <div class="ae-cuebox">
+                <small class="ae-cue"><b>花字</b><b>入场音</b><b>退场音</b></small>
+                <button
+                  v-for="(cue, cueIndex) in priceCues"
+                  :key="cue.id"
+                  type="button"
+                  class="ae-cue"
+                  :class="{ active: focusCue === cueIndex }"
+                  @click="cueTo(cueIndex)"
+                >
+                  <b>{{ cue.text }}</b>
+                  <small>{{ cutTimeOf(order, excluded, openingChapter, cue.inAt).toFixed(2) }} s</small>
+                  <small>{{ cutTimeOf(order, excluded, openingChapter, cue.outAt).toFixed(2) }} s</small>
+                </button>
+              </div>
+              <div class="ae-issue-btns">
+                <button type="button" class="ae-btn-ghost" @click="audition(index, true)"><Headphones :size="15" />只听音效</button>
+                <button type="button" class="ae-btn-ghost" @click="audition(index)">听混音</button>
+                <button type="button" class="ae-btn" @click="decide(issue.id, '已试听确认')">确认效果</button>
+              </div>
+            </template>
+            <template v-else>
+              <div class="ae-issue-btns">
+                <button type="button" class="ae-btn-ghost" @click="audition(index)"><Repeat2 :size="15" />循环看</button>
+                <button type="button" class="ae-btn-ghost" @click="decide(issue.id, '保留本人')">留本人</button>
+                <button type="button" class="ae-btn" @click="pickClip(issue.id)"><Replace :size="15" />换实拍</button>
+              </div>
+              <button v-for="id in available" :key="id" class="ae-mini" @click="propose(issue.id, previewUrlOf(id)!, id)">试放已选素材 · {{ mediaById(id)?.name }}</button>
+              <template v-if="proposed[issue.id]">
+                <p class="ae-muted">正在试放 {{ clipFor(issue.id)?.name }} · 仅覆盖画面，字幕与花字在剪映叠加。</p>
+                <button type="button" class="ae-btn-ghost" @click="decide(issue.id, '使用实拍 ' + clipFor(issue.id)?.name)">确认用这段</button>
+                <button type="button" class="ae-mini" @click="delete proposed[issue.id]">取消试放</button>
+              </template>
+              <p v-else-if="task.reviewDecisions[issue.id]?.startsWith('使用实拍') && !clipFor(issue.id)" class="ae-muted">已保留文件名，刷新后请重新选择文件以预览。</p>
+            </template>
+            <p v-if="task.reviewDecisions[issue.id]" class="ae-note">{{ task.reviewDecisions[issue.id] }}</p>
+          </div>
+        </div>
+        <p class="ae-note"><Info :size="15" />未确认的补镜默认留本人。确认后仅在本标签页试放，刷新后保留文件名。</p>
+        <details class="ae-more-block" :open="fineOpen" @toggle="fineOpen = ($event.target as HTMLDetailsElement).open">
+          <summary>细调字幕、声音和人像</summary>
+          <FineTunePanel v-if="task" :task="task" :playhead-ms="Math.round(playhead * 1000)" />
+        </details>
+      </div>
     </div>
-
-    <footer class="ae-timeline" :data-show="phoneTab === 'timeline'">
-      <div class="ae-tl-tools">
-        <button type="button" class="ae-btn-ghost" @click="pxPerSec = Math.max(24, pxPerSec - 12)">缩小</button>
-        <button type="button" class="ae-btn-ghost" @click="pxPerSec = Math.min(120, pxPerSec + 12)">放大</button>
-        <button type="button" class="ae-btn-ghost" :disabled="!task.undo.length" @click="undoEdit(task)">撤销</button>
-        <button type="button" class="ae-btn-ghost" :disabled="!task.redo.length" @click="redoEdit(task)">重做</button>
-      </div>
-      <div class="ae-tl-scroll">
-        <div class="ae-tl-inner" :style="{ width: 92 + laneWidth + 'px' }">
-          <div class="ae-playhead" :style="{ left: 92 + (playhead / 1000) * pxPerSec + 'px' }" />
-          <div class="ae-lane">
-            <div class="ae-lane-name">时间</div>
-            <div class="ae-lane-body ae-ruler" :style="{ width: laneWidth + 'px' }" @pointerdown="onRuler" />
-          </div>
-          <div class="ae-lane">
-            <div class="ae-lane-name">动态花字</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }">
-              <button
-                v-for="keyword in clips.flatMap((clip) => clip.keywords)"
-                :key="keyword.id"
-                type="button"
-                class="ae-block"
-                :data-on="selectedKeywordId === keyword.id"
-                :style="{ left: (keyword.startMs / 1000) * pxPerSec + 'px', width: Math.max(28, ((keyword.endMs - keyword.startMs) / 1000) * pxPerSec) + 'px' }"
-                @click="selectKeyword(keyword.segmentId, keyword.id, keyword.startMs)"
-              >{{ keyword.text }}</button>
-            </div>
-          </div>
-          <div class="ae-lane">
-            <div class="ae-lane-name">对白字幕</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }">
-              <button
-                v-for="clip in clips"
-                :key="clip.segment.id"
-                type="button"
-                class="ae-block"
-                :data-on="selectedSegmentId === clip.segment.id && selectedTrack === 'caption'"
-                :style="{ left: (clip.startMs / 1000) * pxPerSec + 'px', width: Math.max(24, ((clip.endMs - clip.startMs) / 1000) * pxPerSec) + 'px' }"
-                @click="selectSegment(clip.segment, 'caption')"
-              >{{ clip.segment.text }}</button>
-            </div>
-          </div>
-          <div class="ae-lane">
-            <div class="ae-lane-name">自摄补镜</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }">
-              <button
-                v-for="clip in clips.filter((item) => item.segment.brollId)"
-                :key="clip.segment.id"
-                type="button"
-                class="ae-block"
-                :data-on="selectedSegmentId === clip.segment.id && selectedTrack === 'broll'"
-                :style="{ left: (clip.startMs / 1000) * pxPerSec + 'px', width: Math.max(24, ((clip.endMs - clip.startMs) / 1000) * pxPerSec) + 'px' }"
-                @click="selectSegment(clip.segment, 'broll')"
-              >{{ brollName(clip.segment.brollId) }}</button>
-            </div>
-          </div>
-          <div class="ae-lane">
-            <div class="ae-lane-name">口播主轨</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }" @click="selectedTrack = 'voiceover'">
-              <button
-                v-for="clip in clips"
-                :key="clip.segment.id"
-                type="button"
-                class="ae-block"
-                :style="{ left: (clip.startMs / 1000) * pxPerSec + 'px', width: Math.max(24, ((clip.endMs - clip.startMs) / 1000) * pxPerSec) + 'px' }"
-                @click.stop="selectSegment(clip.segment, 'voiceover')"
-              >{{ clip.segment.shot }}</button>
-            </div>
-          </div>
-          <div class="ae-lane" :data-muted="task.audio.voice.muted">
-            <div class="ae-lane-name">人声</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }">
-              <button type="button" class="ae-block" :style="{ left: '0px', width: laneWidth + 'px' }" @click="selectedTrack = 'voice'">{{ task.audio.voice.muted ? '已静音' : task.audio.voice.name }}</button>
-            </div>
-          </div>
-          <div class="ae-lane" :data-muted="task.audio.music.muted">
-            <div class="ae-lane-name">背景音乐</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }">
-              <button type="button" class="ae-block" :style="{ left: '0px', width: laneWidth + 'px' }" @click="selectedTrack = 'music'">{{ task.audio.music.muted ? '已静音' : task.audio.music.name }}</button>
-            </div>
-          </div>
-          <div class="ae-lane" :data-muted="task.audio.sfx.muted">
-            <div class="ae-lane-name">音效</div>
-            <div class="ae-lane-body" :style="{ width: laneWidth + 'px' }">
-              <button
-                v-for="mark in marks"
-                :key="mark.id"
-                type="button"
-                class="ae-mark"
-                :data-missing="mark.missing"
-                :title="mark.kind === 'enter' ? '入场 ' + mark.name : '退场 ' + mark.name"
-                :style="{ left: (mark.timeMs / 1000) * pxPerSec + 'px' }"
-                @click="selectKeyword(mark.segmentId, mark.keywordId, mark.timeMs); selectedTrack = 'sfx'"
-              />
-            </div>
-          </div>
+    <div class="ae-rail">
+      <div class="ae-between">
+        <h3>审片时间线 <small>{{ duration.toFixed(2) }} 秒</small></h3>
+        <div class="ae-inline">
+          <span class="ae-tag">点击轨道定位</span>
+          <button type="button" class="ae-mini" @click="jump(0); clean = false; togglePlay()"><Play :size="13" />从头看</button>
         </div>
       </div>
-    </footer>
+      <div class="ae-trackwrap">
+        <div class="ae-tracks">
+          <span></span>
+          <div class="ae-track tick" @click="onTrack">
+            <span v-for="mark in 6" :key="mark" :style="{ left: ((mark - 1) * 100 / 6) + '%' }">{{ formatSampleShort((mark - 1) * duration / 6) }}</span>
+          </div>
+          <span>口播</span>
+          <div class="ae-track strip" @click="onTrack">
+            <img v-for="(src, index) in strip" :key="index" :src="src" alt="">
+          </div>
+          <span>补镜</span>
+          <div class="ae-track" @click="onTrack">
+            <span
+              v-for="issue in issues.filter((item) => item.id !== 'price')"
+              :key="issue.id"
+              :style="{ left: (cutTimeOf(order, excluded, openingChapter, issue.start) / duration) * 100 + '%', width: ((issue.end - issue.start) / duration) * 100 + '%' }"
+            >{{ task.reviewDecisions[issue.id] === '保留本人' ? '本人' : issue.id === 'pack' ? '封箱' : '核单' }}</span>
+          </div>
+          <span>花字 · 音效</span>
+          <div class="ae-track fx" @click="onTrack">
+            <span v-for="cue in fxMarks" :key="cue.id" :title="cue.text" :style="{ left: cue.left + '%', width: cue.width + '%' }" />
+          </div>
+          <span>人声</span>
+          <div class="ae-track wave" @click="onTrack">
+            <i v-for="(peak, bar) in waves" :key="bar" :style="{ height: peak + '%' }" />
+          </div>
+        </div>
+        <div class="ae-pointer" :style="{ left: 'calc(83px + (100% - 83px) * ' + (duration ? playhead / duration : 0) + ')' }" />
+      </div>
+    </div>
+  </div>
+  <div v-else-if="task" class="ae-plan-page">
+    <StoryFrame :segment="clipAt(clips, playhead * 1000)?.segment ?? null" />
+    <div class="ae-plan-side">
+      <h2>图文审片 · 测试数据</h2>
+      <button v-for="clip in clips" :key="clip.segment.id" class="ae-spoken" :class="{sel: clipAt(clips, playhead * 1000) === clip}" @click="jump(clip.startMs / 1000)">
+        <small>{{ formatClock(clip.startMs) }}</small>{{ clip.segment.text }}
+      </button>
+      <FineTunePanel :task="task" :playhead-ms="Math.round(playhead * 1000)" />
+    </div>
   </div>
 </template>

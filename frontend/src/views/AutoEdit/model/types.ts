@@ -31,9 +31,11 @@ export interface DemoProject {
   taboo: string
 }
 
+export type MediaGroup = 'main' | 'broll' | 'script' | 'cover' | 'ref' | 'music' | 'brand'
+
 export interface SampleMedia {
   id: string
-  group: 'main' | 'broll' | 'script' | 'cover'
+  group: MediaGroup
   name: string
   durationLabel: string
   ratio: string
@@ -42,6 +44,7 @@ export interface SampleMedia {
   /** 本机选择的素材。画面只在当前会话预览，不上传。 */
   source?: 'sample' | 'local'
   mime?: string
+  sizeLabel?: string
 }
 
 export interface CreateDraft {
@@ -53,16 +56,44 @@ export interface CreateDraft {
   goal: string
   taboo: string
   videoType: string
+  clipType: string
+  title: string
+  topics: string
+  platforms: string[]
+  durationMin: string
+  durationMax: string
+  durationPreset: string
   ratio: string
   durationChoice: string
   style: string
+  styleSource: string
   beauty: BeautyLevel
   notes: string
+  noteTags: string[]
+  keepQuote?: string
+  privateInfo?: string
+  referenceFocus?: string[]
+  feelings: string[]
+  editMethod: string
   mode: EditMode
   mains: string[]
   brolls: string[]
   scripts: string[]
   covers: string[]
+  refs: string[]
+  music: string[]
+  brands: string[]
+  pace: string
+  enhance: string
+  cameraMove: string
+  kineticText: string
+  bgm: string
+  sfx: string
+  brollPolicy: string
+  subtitleStyle: string
+  coverGen: string
+  outputRes: string
+  delivery: string
 }
 
 export interface KeywordFx {
@@ -141,13 +172,25 @@ export interface CoverCandidate {
 }
 
 export interface CoverState {
+  photoId?: string
   active: 'A' | 'B' | 'C'
   ratio: '3:4' | '9:16'
   selected: 'A' | 'B' | 'C' | null
   candidates: CoverCandidate[]
+  scale: number
+  y34: number
+  y916: number
 }
 
 export interface CutSnapshot {
+  chapterOrder: number[]
+  chapterExcluded: number[]
+  openingChapter: number
+  reviewDecisions: Record<string, string>
+  playheadMs: number
+  splitAudio?: boolean
+  planFeedback?: string
+  clipIds?: Record<string, string>
   segments: Segment[]
   plan: PlanItem[]
   editOrder: string[]
@@ -163,13 +206,58 @@ export interface VersionSnap extends CutSnapshot {
   createdAt: number
 }
 
+export type SourceKind = 'experience' | 'fact' | 'summary'
+
+export interface PlanLine {
+  text: string
+  purpose: string
+}
+
+export interface PlanDrop {
+  text: string
+  reason: string
+}
+
+/** 外部剪辑结果回填后的方案。页面只展示，不再让用户挑选。 */
+export interface PlanBackfill {
+  raw?: string
+  title: string
+  topic: string
+  copy: string
+  before: string
+  after: string
+  quote: string
+  limit: string
+  sourceKind: SourceKind
+  openingText: string
+  openingReason: string
+  unusedOpening: string
+  kept: PlanLine[]
+  dropped: PlanDrop[]
+  gaps: string[]
+  tradeoff: string
+}
+
 export interface Understood {
   point: string
   question: string
   quote: string
+  /** 看之前观众以为怎样 */
+  before: string
+  /** 看到哪句原话或哪个动作后会改观 */
+  after: string
+  /** 最有分量的限定或反例 */
+  limit: string
+  /** 这句话来自经验、事实还是剪辑概括 */
+  sourceKind: SourceKind
+  /** 会影响判断的缺口。空数组表示可以按方案剪。 */
+  gaps: string[]
 }
 
 export interface Task {
+  splitAudio?: boolean
+  planFeedback?: string
+  clipIds?: Record<string, string>
   id: string
   projectId: string
   name: string
@@ -197,6 +285,17 @@ export interface Task {
   failReason: string
   understood: Understood
   openings: OpeningOption[]
+  /** 已回填的剪辑方案。空表示还在等回填。 */
+  planBackfill: PlanBackfill | null
+  /** 明确选用的本地演示样片。空表示不读取样片时间表。 */
+  sampleId: 'dingma-cut' | null
+  /** 样片成片顺序，值为章节下标 */
+  chapterOrder: number[]
+  chapterExcluded: number[]
+  /** 0 为订单反差开头，2 为加价对比开头 */
+  openingChapter: number
+  /** 重点复核决定，键为复核项 id */
+  reviewDecisions: Record<string, string>
   saveState: SaveState
   undo: Segment[][]
   redo: Segment[][]

@@ -17,6 +17,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
+        // 回填接口只在本地后端，避免开发代理打到线上后 404
+        '/api/v1/client/auto-edit': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
         '/api': {
           target: devProxyTarget,
           changeOrigin: true,

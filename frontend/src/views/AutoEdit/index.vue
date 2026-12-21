@@ -5,7 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import CreateDialog from './components/CreateDialog.vue'
 import CoverCanvas from './components/CoverCanvas.vue'
-import StoryFrame from './components/StoryFrame.vue'
+import { Film } from 'lucide-vue-next'
+import { chapterByIndex } from './model/samplePack'
 import { DEMO_BADGE, PROJECTS, projectById } from './model/library'
 import { STATUS_LABEL, primaryAction } from './model/flow'
 import { buildTimeline, formatClock, timelineDuration } from './model/timeline'
@@ -77,14 +78,12 @@ const statusOptions: { id: '' | TaskStatus; label: string }[] = [
 ]
 
 function durationText(task: Task): string {
-  if (task.editOrder.length === 0) return '待定'
+  if (!['awaiting_review', 'completed'].includes(task.status) || task.editOrder.length === 0) return '待定'
   return formatClock(timelineDuration(buildTimeline(task)))
 }
 
 function ratioText(task: Task): string {
-  if (task.cover.selected) return `${task.cover.ratio} · 封面`
-  if (!task.draft.ratio || task.draft.ratio === '自动判断') return '9:16 示例'
-  return `${task.draft.ratio} · 示例仍为竖版`
+  return task.draft.ratio && task.draft.ratio !== '自动判断' ? task.draft.ratio : '9:16'
 }
 
 function whenText(ts: number): string {
@@ -146,7 +145,7 @@ async function onMenu(task: Task, command: string) {
   }
   if (command === 'copy') {
     duplicateTask(task)
-    ElMessage.success('已复制一份，状态各自独立')
+    ElMessage.success('已复制为独立草稿')
     return
   }
   if (command === 'delete') {
@@ -189,7 +188,9 @@ watch(totalPages, (pages) => {
 })
 
 watch(() => route.query.draft, (draft) => {
-  if (typeof draft === 'string' && draft) openCreate(draft)
+  if (typeof draft !== 'string' || !draft) return
+  const target = listTasks().find(item => item.id === draft)
+  if (target?.status === 'draft') openCreate(draft)
 }, { immediate: true })
 
 const missingId = computed(() => (typeof route.query.missing === 'string' ? route.query.missing : ''))
@@ -240,8 +241,8 @@ const missingId = computed(() => (typeof route.query.missing === 'string' ? rout
           <span>画面</span>
           <span>任务</span>
           <span>项目</span>
-          <span>比例</span>
-          <span>时长</span>
+          <span>目标比例</span>
+          <span>成片时长</span>
           <span>更新</span>
           <span>状态</span>
           <span>操作</span>
@@ -251,10 +252,15 @@ const missingId = computed(() => (typeof route.query.missing === 'string' ? rout
           <div class="ae-thumb">
             <CoverCanvas
               v-if="task.cover.selected"
-              :candidate="task.cover.candidates.find((item) => item.id === task.cover.selected) || task.cover.candidates[0]"
+              :candidate="task.cover.candidates.find((item) => item.id === task.cover.selected) || task.cover.candidates[0]!"
+              :scale="task.cover.scale"
+              :y="task.cover.ratio === '9:16' ? task.cover.y916 : task.cover.y34"
+              :photo-id="task.cover.photoId"
+              :placeholder="!task.sampleId"
               :ratio="task.cover.ratio"
             />
-            <StoryFrame v-else :segment="task.segments[0] ?? null" compact />
+            <img v-else-if="task.sampleId && task.status !== 'draft'" :src="chapterByIndex(task.openingChapter, task.openingChapter).thumb" alt="">
+            <Film v-else :size="18" />
           </div>
           <p class="ae-row-title" :title="task.name">{{ task.name }}</p>
           <p class="ae-cell">{{ projectById(task.projectId)?.name }}</p>
@@ -263,7 +269,7 @@ const missingId = computed(() => (typeof route.query.missing === 'string' ? rout
           <p class="ae-cell">{{ whenText(task.updatedAt) }}</p>
           <span class="ae-pill" :data-status="task.status">{{ STATUS_LABEL[task.status] }}</span>
           <div class="ae-row-actions" @click.stop>
-            <button type="button" class="ae-btn" @click="goPrimary(task)">{{ primaryAction(task).label }}</button>
+            <button type="button" class="ae-btn-ghost" @click="goPrimary(task)">{{ primaryAction(task).label }}</button>
             <el-dropdown class="ae-more" trigger="click" @command="(command: string) => onMenu(task, command)">
               <button type="button" class="ae-icon-btn" aria-label="更多">…</button>
               <template #dropdown>

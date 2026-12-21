@@ -39,10 +39,9 @@ export function stepAllowed(task: Task, step: StepId): { ok: boolean; reason: st
   }
   if (step === 'processing') return { ok: true, reason: '' }
   if (step === 'plan') {
+    if (task.status === 'editing') return { ok: false, reason: '取消初剪后可以调整方案。' }
     if (task.status === 'analyzing') return { ok: false, reason: '还在分析，方案出来后才能打开。' }
-    if (task.status === 'failed' && task.failStage === 'analyzing') {
-      return { ok: false, reason: '分析没有完成，先从失败这一步重试。' }
-    }
+    if (task.status === 'failed') return { ok: false, reason: '请在进度页重试或返回修改。' }
     return { ok: true, reason: '' }
   }
   if (!hasPreview(task)) {
@@ -62,7 +61,8 @@ export function primaryAction(task: Task): { label: string; step: StepId | 'draf
   if (task.status === 'awaiting_plan') return { label: '确认方案', step: 'plan' }
   if (task.status === 'failed') return { label: '查看原因', step: 'processing' }
   if (task.status === 'completed') return { label: '查看结果', step: 'handoff' }
-  return { label: '继续审片', step: preferredStep(task) }
+  const step = preferredStep(task)
+  return { label: step === 'cover' ? '继续封面' : step === 'handoff' ? '继续交接' : '继续审片', step }
 }
 
 export interface PhaseProgress {
@@ -76,23 +76,22 @@ export function phaseProgress(task: Task, now = Date.now()): PhaseProgress {
   if (task.status !== 'draft') done.push('已接收示例素材')
   if (task.status === 'analyzing' && task.phaseStartedAt) {
     const ratio = Math.min(1, Math.max(0, (now - task.phaseStartedAt) / ANALYZE_MS))
-    return { percent: Math.round(ratio * 40), phase: '正在本地模拟分析', done }
+    return { percent: Math.round(ratio * 40), phase: '正在分析样片', done }
   }
-  done.push('分析阶段已结束')
-  if (task.mode === 'director' && (task.status === 'awaiting_plan' || task.editOrder.length > 0 || task.status === 'editing' || hasPreview(task))) {
-    done.push('等待确认导演方案')
-  }
+  if (task.status === 'failed' && task.failStage === 'analyzing') return { percent: 18, phase: '素材分析中断', done }
+  done.push('已整理口播和候选开头')
+  if (task.status !== 'awaiting_plan') done.push(task.mode === 'director' ? '已确认导演方案' : '已采用推荐方案')
   if (task.status === 'awaiting_plan') {
     return { percent: 40, phase: '分析已完成，等你确认方案', done }
   }
   if (task.status === 'editing' && task.phaseStartedAt) {
     const ratio = Math.min(1, Math.max(0, (now - task.phaseStartedAt) / EDIT_MS))
-    return { percent: Math.round(40 + ratio * 60), phase: '正在本地模拟初剪', done }
+    return { percent: Math.round(40 + ratio * 60), phase: '正在生成初剪预览', done }
   }
   if (task.status === 'failed') {
     return {
       percent: task.failStage === 'analyzing' ? 18 : 68,
-      phase: '这一步停住了',
+      phase: '初剪中断',
       done,
     }
   }
