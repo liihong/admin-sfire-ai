@@ -6,6 +6,9 @@
 </template>
 
 <script setup lang="ts">
+import { usePageHudHold } from '@/composables/usePageHud'
+
+usePageHudHold(true)
 </script>
 
 <style scoped>

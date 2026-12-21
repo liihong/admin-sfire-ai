@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useCountUp } from '@/composables/useCountUp'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Sidebar from '@/components/Sidebar.vue'
+import PageHud from '@/components/PageHud.vue'
+import { providePageHud } from '@/composables/usePageHud'
 import RechargeModal from '@/components/RechargeModal.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useRechargeModal } from '@/composables/useRechargeModal'
@@ -26,6 +28,15 @@ const { theme, toggleTheme } = useTheme()
 const { rechargeModalOpen } = useRechargeModal()
 const route = useRoute()
 const router = useRouter()
+const { hudVisible } = providePageHud(route)
+/** 创作工作区已有自己的首屏加载层，这里不再叠一层 */
+const showPageHud = computed(() => hudVisible.value && !/\/ip-console\/workspace\//.test(route.path))
+const mainContentRef = ref<HTMLElement | null>(null)
+
+watch(() => route.path, async () => {
+  await nextTick()
+  if (mainContentRef.value) mainContentRef.value.scrollTop = 0
+})
 const { removeToken, getUserInfo, setUserInfo } = useAuth()
 
 const userInfo = ref<{
@@ -124,7 +135,7 @@ onMounted(async () => {
 
 const isWorkspaceFullBleed = computed(() =>
   route.matched.some((record) => record.meta.fullBleed === true) ||
-  /\/ip-console\/workspace\/|\/test2\//.test(route.path)
+  /\/ip-console\/workspace\//.test(route.path)
 )
 
 /** 项目矩阵页面（含 hub/init/result 等）隐藏顶部统计栏，内容区占满全屏 */
@@ -203,15 +214,18 @@ function handleLogoutConfirm() {
         </div>
       </header> -->
       <main
+          ref="mainContentRef"
           class="main-content"
           :class="{
             'sidebar-collapsed': collapsed,
             'main-content-full-bleed': isWorkspaceFullBleed || isPricing,
+            'main-content-hud-lock': showPageHud,
           }"
         >
         <router-view v-slot="{ Component }">
           <component v-if="Component" :is="Component" />
         </router-view>
+        <PageHud v-if="showPageHud" />
       </main>
     </div>
 
@@ -386,6 +400,10 @@ function handleLogoutConfirm() {
 
 .main-content::-webkit-scrollbar {
   display: none;
+}
+
+.main-content.main-content-hud-lock {
+  overflow: hidden;
 }
 
 .main-content.main-content-full-bleed {

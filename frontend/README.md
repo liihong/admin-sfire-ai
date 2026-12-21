@@ -2,6 +2,8 @@
 
 Vue 3 + Vite + TypeScript + Element Plus。提供登录、IP 控制台、灵感、资产和定价。
 
+界面规范只维护仓库根目录的 `docs/design/sourcefire-design-system.md`。新增或修改页面 UI 时先读该文件，尤其是第 17 节。
+
 ## 开发
 
 ```bash

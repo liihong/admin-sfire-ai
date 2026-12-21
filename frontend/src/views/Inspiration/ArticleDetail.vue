@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Calendar, User } from '@element-plus/icons-vue'
 import { getArticleDetail } from '@/api/articles'
@@ -98,23 +99,32 @@ function detailTagPillStyle(tag: string, index: number): Record<string, string> 
   }
 }
 
+const releasePageHud = usePageHudHold()
+let articleLoadSeq = 0
+
 async function loadArticle() {
+  const seq = ++articleLoadSeq
   const idParam = route.params.id as string
   const id = idParam ? decodeURIComponent(idParam) : ''
   if (!id) {
     article.value = null
     loading.value = false
+    releasePageHud()
     return
   }
   loading.value = true
   article.value = null
   try {
     const data = (await getArticleDetail(id)) as unknown as Record<string, unknown>
+    if (seq !== articleLoadSeq) return
     article.value = mapApiDetail(data)
   } catch {
+    if (seq !== articleLoadSeq) return
     article.value = null
   } finally {
+    if (seq !== articleLoadSeq) return
     loading.value = false
+    releasePageHud()
   }
 }
 

@@ -246,7 +246,7 @@ function startPolling() {
         }
         const nickname = res.userInfo?.nickname
         ElMessage.success(nickname ? `登录成功，欢迎回来 ${nickname}` : '登录成功，欢迎回来')
-        const redirect = (route.query.redirect as string) || '/asset-center'
+        const redirect = (route.query.redirect as string) || '/ip-console'
         router.replace(redirect)
       } else if (res?.status === 'expired' || res?.status === 'cancelled') {
         stopPolling()
@@ -304,7 +304,7 @@ async function handleLogin() {
     }
     const nickname = data.userInfo?.nickname
     ElMessage.success(nickname ? `登录成功，欢迎回来 ${nickname}` : '登录成功，欢迎回来')
-    const redirect = (route.query.redirect as string) || '/asset-center'
+    const redirect = (route.query.redirect as string) || '/ip-console'
     router.replace(redirect)
   } catch {
     // 错误提示由 request 拦截器统一为「账号或密码错误」，此处不再重复弹窗

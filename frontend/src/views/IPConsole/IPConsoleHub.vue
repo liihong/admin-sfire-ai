@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, type Component } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRouter } from 'vue-router'
 import { useCountUp } from '@/composables/useCountUp'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -583,10 +584,14 @@ async function loadCoinStatistics() {
   }
 }
 
-onMounted(() => {
-  loadProjects()
-  loadCoinBalance()
-  loadCoinStatistics()
+const releasePageHud = usePageHudHold()
+
+onMounted(async () => {
+  try {
+    await Promise.all([loadProjects(), loadCoinBalance(), loadCoinStatistics()])
+  } finally {
+    releasePageHud()
+  }
 })
 
 function onNewProject() {
@@ -1056,11 +1061,12 @@ function onCardMenuCommand(command: string, ip: IpCard) {
 </template>
 
 <style scoped>
-/* 与资产分析中心 .dashboard-container 一致：左右留白与最大宽度 */
+/* 左右留白与自动剪辑一致，只保留主内容区边距 */
 .hub-page {
   min-width: 0;
-  max-width: 1400px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   background: #ffffff;
   display: flex;
   flex-direction: column;
@@ -1243,7 +1249,7 @@ function onCardMenuCommand(command: string, ip: IpCard) {
 
 @media (max-width: 900px) {
   .header-area {
-    padding: 24px 20px 20px;
+    padding: 24px 0 20px;
   }
 
   .header-flex {

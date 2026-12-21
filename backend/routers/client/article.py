@@ -27,6 +27,10 @@ async def get_articles(
             "示例：GET /api/v1/client/articles?category=01&pageNum=1"
         ),
     ),
+    tab: Optional[str] = Query(
+        None,
+        description="排序。hot 按浏览量从高到低，其它值仍按发布时间。",
+    ),
     scoped_tenant_id: Optional[int] = Depends(resolve_optional_public_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -51,6 +55,7 @@ async def get_articles(
             params,
             only_published=True,
             scoped_tenant_id=scoped_tenant_id,
+            sort_by_views=tab == "hot",
         )
         
         return page_response(

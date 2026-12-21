@@ -9,7 +9,6 @@ import {
   GoldMedal,
   TrendCharts,
   SwitchButton,
-  View,
 } from '@element-plus/icons-vue'
 import NavIconUsers from '@/components/icons/NavIconUsers.vue'
 import NavIconBrain from '@/components/icons/NavIconBrain.vue'
@@ -60,11 +59,10 @@ const toggleCollapse = () => {
 }
 
 const coreMenus: { path: string; title: string; icon: unknown; lucide?: boolean }[] = [
-  { path: '/asset-center', title: '资产中心', icon: TrendCharts },
   { path: '/ip-console', title: '项目矩阵', icon: NavIconUsers },
-  { path: '/test', title: 'Test', icon: View },
   { path: '/inspiration', title: '思维中枢', icon: NavIconBrain },
   { path: '/auto-edit', title: '自动剪辑', icon: Scissors, lucide: true },
+  { path: '/asset-center', title: '资产中心', icon: TrendCharts },
 ]
 
 const communityMenus: { path: string; title: string; icon: unknown }[] = []
@@ -94,7 +92,7 @@ const goTo = (path: string) => {
     :class="{ collapsed: isCollapsed }"
   >
     <div class="sidebar-header">
-      <div class="logo" @click="goTo('/asset-center')">
+      <div class="logo" @click="goTo('/ip-console')">
         <div class="logo-icon-wrap">
           <img :src="brandLogoUrl" alt="SourceFire AI" class="logo-icon" />
         </div>

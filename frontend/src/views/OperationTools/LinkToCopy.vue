@@ -8,7 +8,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 
+usePageHudHold(true)
 const url = ref('')
 </script>
 

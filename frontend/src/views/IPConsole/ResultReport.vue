@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { usePageHudHold } from '@/composables/usePageHud'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { RefreshLeft, Download, DArrowRight } from '@element-plus/icons-vue'
@@ -40,6 +41,8 @@ const scoreReason = ref<string>('')
 const formDraft = ref<Record<string, unknown>>({})
 const isViewOnly = ref(false)
 
+const releasePageHud = usePageHudHold()
+
 onMounted(() => {
   isViewOnly.value = sessionStorage.getItem(RESULT_VIEW_ONLY_KEY) === '1'
   const saved = sessionStorage.getItem(REPORT_STORAGE_KEY)
@@ -60,6 +63,7 @@ onMounted(() => {
       isUpdatingExisting.value = resolveExistingProjectId(formDraft.value) != null
     } catch (_) {}
   }
+  releasePageHud()
 })
 
 const personaTags = computed(() => report.value.persona_tags ?? [])

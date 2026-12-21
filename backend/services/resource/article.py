@@ -96,6 +96,7 @@ class ArticleService(BaseService):
         only_published: bool = False,
         *,
         scoped_tenant_id: Optional[int] = None,
+        sort_by_views: bool = False,
     ) -> Tuple[List[dict], int]:
         """
         获取文章列表
@@ -152,12 +153,19 @@ class ArticleService(BaseService):
         if conditions:
             query = query.where(and_(*conditions))
         
-        # 排序：已发布文章按发布时间倒序，未发布按创建时间倒序，相同时间按排序顺序
-        query = query.order_by(
-            desc(Article.publish_time),
-            desc(Article.created_at),
-            asc(Article.sort_order)
-        )
+        # 最热按浏览量；默认仍按发布时间倒序，相同时间按排序顺序
+        if sort_by_views:
+            query = query.order_by(
+                desc(Article.view_count),
+                desc(Article.publish_time),
+                desc(Article.created_at),
+            )
+        else:
+            query = query.order_by(
+                desc(Article.publish_time),
+                desc(Article.created_at),
+                asc(Article.sort_order)
+            )
         
         query = query.offset(params.offset).limit(params.pageSize)
         
