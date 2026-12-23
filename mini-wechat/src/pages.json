@@ -1,0 +1,133 @@
+{
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue"
+    }
+  },
+  "pages": [
+    {
+      "path": "pages/home/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "AI营销台"
+      }
+    },
+    {
+      "path": "pages/moments/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "AI发圈"
+      }
+    },
+    {
+      "path": "pages/community/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "社群运营"
+      }
+    },
+    {
+      "path": "pages/catalog/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "引流选品"
+      }
+    },
+    {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "战绩/我的"
+      }
+    },
+    {
+      "path": "pages/store/switch",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "换店"
+      }
+    },
+    {
+      "path": "pages/store/add",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "新增门店"
+      }
+    },
+    {
+      "path": "pages/wizard/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "录入档案"
+      }
+    },
+    {
+      "path": "pages/plans/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "三套方案"
+      }
+    },
+    {
+      "path": "pages/qr/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "进客码"
+      }
+    },
+    {
+      "path": "pages/wakeup/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "熟客话术"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "掌柜",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#F5F6F8",
+    "navigationStyle": "custom"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#94A3B8",
+    "selectedColor": "#EA580C",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "AI营销台",
+        "iconPath": "static/logo.png",
+        "selectedIconPath": "static/logo.png"
+      },
+      {
+        "pagePath": "pages/moments/index",
+        "text": "AI发圈",
+        "iconPath": "static/logo.png",
+        "selectedIconPath": "static/logo.png"
+      },
+      {
+        "pagePath": "pages/community/index",
+        "text": "社群运营",
+        "iconPath": "static/logo.png",
+        "selectedIconPath": "static/logo.png"
+      },
+      {
+        "pagePath": "pages/catalog/index",
+        "text": "引流选品",
+        "iconPath": "static/logo.png",
+        "selectedIconPath": "static/logo.png"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "战绩/我的",
+        "iconPath": "static/logo.png",
+        "selectedIconPath": "static/logo.png"
+      }
+    ]
+  }
+}

@@ -3,10 +3,12 @@ Project Service - 项目数据持久化服务
 
 使用 SQLAlchemy 异步操作和 Redis 存储活跃项目
 """
+import enum
 import json
 import random
-from typing import Optional, List
-from sqlalchemy import select, desc, or_
+from dataclasses import dataclass
+from typing import Optional, List, Tuple
+from sqlalchemy import select, desc, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
@@ -14,6 +16,7 @@ from loguru import logger
 
 from core.tenant_constants import DEFAULT_TENANT_ID, effective_tenant_id
 from models.project import Project, ProjectStatus
+from models.project_member import ProjectMember, ProjectMemberStatus
 from models.user import User
 from schemas.project import (
     ProjectCreate,
@@ -26,6 +29,21 @@ from utils.exceptions import (
     BadRequestException,
 )
 from services.system.permission import PermissionService
+
+
+class ProjectAccessMode(str, enum.Enum):
+    """项目访问模式：默认 owner_only 与现网一致，避免文案库等模块被成员越权读取。"""
+
+    OWNER_ONLY = "owner_only"
+    COLLABORATOR_READ = "collaborator_read"
+
+
+@dataclass
+class ProjectAccess:
+    """当前用户对项目的访问结果"""
+
+    project: Project
+    role: str  # owner | editor | operator
 
 
 class ProjectService:
@@ -153,6 +171,95 @@ class ProjectService:
         projects = result.scalars().all()
         
         return len(projects)
+
+    async def get_project_access(
+        self,
+        project_id: int,
+        user_id: int,
+        tenant_id: Optional[int] = None,
+        user_tenant_id: Optional[int] = None,
+        include_deleted: bool = False,
+    ) -> Optional[ProjectAccess]:
+        """
+        解析用户对项目的访问角色：Owner 或 active 成员。
+        """
+        query = select(Project).where(Project.id == project_id)
+        resolved_user_tid = user_tenant_id
+        if resolved_user_tid is None:
+            resolved_user_tid = await self._resolve_user_tenant_id(user_id)
+        query = self._apply_tenant_scope(query, tenant_id, resolved_user_tid)
+        if not include_deleted:
+            query = query.where(Project.is_deleted == False)
+
+        result = await self.db.execute(query)
+        project = result.scalar_one_or_none()
+        if project is None:
+            return None
+
+        await self._repair_legacy_project_tenant(project, resolved_user_tid, tenant_id)
+
+        if project.user_id == user_id:
+            return ProjectAccess(project=project, role="owner")
+
+        member_row = (
+            await self.db.execute(
+                select(ProjectMember).where(
+                    and_(
+                        ProjectMember.project_id == project_id,
+                        ProjectMember.user_id == user_id,
+                        ProjectMember.status == ProjectMemberStatus.ACTIVE.value,
+                    )
+                )
+            )
+        ).scalar_one_or_none()
+        if member_row is None:
+            return None
+
+        return ProjectAccess(project=project, role=member_row.role)
+
+    async def get_projects_for_user_with_roles(
+        self,
+        user_id: int,
+        tenant_id: Optional[int] = None,
+        user_tenant_id: Optional[int] = None,
+        include_deleted: bool = False,
+    ) -> List[Tuple[Project, str]]:
+        """
+        获取用户可见项目列表（拥有的 + 作为 active 成员加入的），附带角色。
+        同一项目若同时为 Owner 与成员记录，以 owner 为准。
+        """
+        owned = await self.get_projects_by_user(
+            user_id,
+            tenant_id=tenant_id,
+            user_tenant_id=user_tenant_id,
+            include_deleted=include_deleted,
+        )
+        by_id: dict[int, Tuple[Project, str]] = {p.id: (p, "owner") for p in owned}
+
+        member_query = (
+            select(Project, ProjectMember.role)
+            .join(ProjectMember, ProjectMember.project_id == Project.id)
+            .where(
+                ProjectMember.user_id == user_id,
+                ProjectMember.status == ProjectMemberStatus.ACTIVE.value,
+            )
+        )
+        resolved_user_tid = user_tenant_id
+        if resolved_user_tid is None:
+            resolved_user_tid = await self._resolve_user_tenant_id(user_id)
+        member_query = self._apply_tenant_scope(member_query, tenant_id, resolved_user_tid)
+        if not include_deleted:
+            member_query = member_query.where(Project.is_deleted == False)
+        member_query = member_query.order_by(desc(Project.updated_at))
+
+        member_rows = (await self.db.execute(member_query)).all()
+        for project, role in member_rows:
+            if project.id not in by_id:
+                by_id[project.id] = (project, role)
+
+        ordered = list(by_id.values())
+        ordered.sort(key=lambda x: x[0].updated_at or x[0].created_at, reverse=True)
+        return ordered
     
     async def get_project_by_id(
         self,
@@ -160,7 +267,8 @@ class ProjectService:
         user_id: Optional[int] = None,
         tenant_id: Optional[int] = None,
         user_tenant_id: Optional[int] = None,
-        include_deleted: bool = False
+        include_deleted: bool = False,
+        access: ProjectAccessMode = ProjectAccessMode.OWNER_ONLY,
     ) -> Optional[Project]:
         """
         根据 ID 获取项目
@@ -170,10 +278,21 @@ class ProjectService:
             user_id: 可选的用户ID（用于权限验证）
             tenant_id: 可选的租户ID（用于租户隔离）
             include_deleted: 是否包含已删除的项目
+            access: owner_only（默认，仅 Owner）或 collaborator_read（Owner 或 active 成员）
         
         Returns:
             项目对象，如果不存在则返回 None
         """
+        if user_id is not None and access == ProjectAccessMode.COLLABORATOR_READ:
+            pa = await self.get_project_access(
+                project_id,
+                user_id,
+                tenant_id=tenant_id,
+                user_tenant_id=user_tenant_id,
+                include_deleted=include_deleted,
+            )
+            return pa.project if pa else None
+
         query = select(Project).where(Project.id == project_id)
         
         if user_id is not None:
@@ -491,9 +610,12 @@ class ProjectService:
             logger.info(f"Cleared active project for user {user_id}")
             return True
         
-        # 验证项目是否存在且属于该用户
+        # 验证项目可读（Owner 或协作成员可切换活跃项目）
         project = await self.get_project_by_id(
-            project_id, user_id=user_id, tenant_id=tenant_id
+            project_id,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            access=ProjectAccessMode.COLLABORATOR_READ,
         )
         if not project:
             raise NotFoundException("项目不存在或无权访问")

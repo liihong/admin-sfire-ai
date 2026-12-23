@@ -70,6 +70,12 @@ const routes: RouteRecordRaw[] = [
             component: () => import('@/views/IPConsole/Workspace.vue'),
             meta: { title: '创作实操实验室' },
           },
+          {
+            path: 'pipeline/:id',
+            name: 'IPConsolePipeline',
+            component: () => import('@/views/IPConsole/PipelineCollab.vue'),
+            meta: { title: '排产跟踪' },
+          },
         ],
       },
       {

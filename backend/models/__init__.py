@@ -35,6 +35,17 @@ from .tool_package import ToolPackage
 from .project_benchmark import ProjectBenchmarkAccount
 from .project_benchmark_video import ProjectBenchmarkVideo
 from .copywriting_library import CopywritingLibraryEntry, CopywritingEntryStatus
+from .project_member import (
+    ProjectMember,
+    ProjectMemberRole,
+    ProjectMemberStatus,
+)
+from .production_task import (
+    ProductionTask,
+    ProductionTaskAssignee,
+    PipelineStatus,
+    PIPELINE_STATUS_LABELS,
+)
 from .dingma_knowledge import (
     DingmaKnowledgeComponent,
     DingmaKnowledgeSku,
@@ -88,6 +99,13 @@ __all__ = [
     "ProjectBenchmarkVideo",
     "CopywritingLibraryEntry",
     "CopywritingEntryStatus",
+    "ProjectMember",
+    "ProjectMemberRole",
+    "ProjectMemberStatus",
+    "ProductionTask",
+    "ProductionTaskAssignee",
+    "PipelineStatus",
+    "PIPELINE_STATUS_LABELS",
     "DingmaKnowledgeComponent",
     "DingmaKnowledgeSku",
     "DingmaSkuComponentLink",

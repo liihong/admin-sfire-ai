@@ -144,6 +144,8 @@ type IpCard = (typeof defaultIpCards)[0] & {
   ipPersonality?: string
   ipIdentity?: string
   ipCurrentDoing?: string
+  /** owner | editor | operator */
+  myRole?: string
 }
 const ipCards = ref<IpCard[]>([])
 const loading = ref(true)
@@ -311,6 +313,7 @@ function mapProjectToIpCard(p: Record<string, unknown>, index: number): IpCard {
       const v = p.target_pains ?? persona.target_pains
       return v != null && String(v).trim() ? String(v).trim() : undefined
     })(),
+    myRole: (p.myRole as string) || (p.my_role as string) || 'owner',
     ipAge: (() => {
       const v = p.ip_age ?? persona.ip_age
       return v != null && String(v).trim() ? String(v).trim() : undefined
@@ -772,6 +775,11 @@ function closeWorkspaceModal() {
 }
 
 function onEnterWorkspace(ip: IpCard) {
+  const role = ip.myRole || 'owner'
+  if (role !== 'owner') {
+    router.push({ path: `/ip-console/pipeline/${ip.id}` })
+    return
+  }
   try {
     sessionStorage.setItem(WORKSPACE_HUB_ENTRY_LOADING_KEY, '1')
   } catch (_) {
@@ -906,6 +914,7 @@ function onCardMenuCommand(command: string, ip: IpCard) {
               <div class="ip-matrix-header-info">
                 <div class="ip-matrix-title-row">
                   <span class="ip-matrix-name">{{ ip.name }}</span>
+                  <span v-if="ip.myRole && ip.myRole !== 'owner'" class="ip-matrix-collab-badge">协作</span>
                   <span class="ip-matrix-category-badge">{{ shortCategoryLabel(ip.category) }}</span>
                 </div>
                 <div class="ip-matrix-tone-line">
@@ -921,11 +930,11 @@ function onCardMenuCommand(command: string, ip: IpCard) {
                 <el-icon :size="18" class="ip-matrix-card-more-icon"><MoreFilled /></el-icon>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="edit">
+                    <el-dropdown-item v-if="!ip.myRole || ip.myRole === 'owner'" command="edit">
                       <el-icon :size="14"><Edit /></el-icon>
                       编辑
                     </el-dropdown-item>
-                    <el-dropdown-item command="delete" divided>
+                    <el-dropdown-item v-if="!ip.myRole || ip.myRole === 'owner'" command="delete" divided>
                       <el-icon :size="14"><Delete /></el-icon>
                       删除
                     </el-dropdown-item>
@@ -943,7 +952,7 @@ function onCardMenuCommand(command: string, ip: IpCard) {
               ># {{ t }}</span>
             </div>
             <button type="button" class="ip-matrix-btn-action" @click="onEnterWorkspace(ip)">
-              进入排产工作区
+              {{ ip.myRole && ip.myRole !== 'owner' ? '进入排产' : '进入排产工作区' }}
               <ArrowRight :size="14" :stroke-width="2.5" aria-hidden="true" />
             </button>
           </div>
@@ -1774,6 +1783,16 @@ function onCardMenuCommand(command: string, ip: IpCard) {
 
 [data-theme='dark'] .ip-matrix-name {
   color: #f1f5f9;
+}
+
+.ip-matrix-collab-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--el-color-info-light-9);
+  color: var(--el-color-info);
+  font-weight: 500;
+  margin-right: 6px;
 }
 
 .ip-matrix-category-badge {

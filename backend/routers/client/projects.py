@@ -18,6 +18,7 @@ from core.client_public_scope import (
 )
 from core.config import settings
 from services.resource import ProjectService
+from services.resource.project import ProjectAccessMode
 from services.system import DictionaryService
 from schemas.project import (
     ProjectCreate,
@@ -52,7 +53,7 @@ def _client_project_tenant_id(
     return resolve_client_effective_tenant_id(current_user, scoped_public_tenant_id)
 
 
-def _build_frontend_project(project_dict: dict) -> dict:
+def _build_frontend_project(project_dict: dict, my_role: Optional[str] = None) -> dict:
     """将项目数据转为小程序端结构（人设仅在 persona_settings 中）。"""
     persona_settings = project_dict.get("persona_settings", {})
     if not isinstance(persona_settings, dict):
@@ -64,7 +65,7 @@ def _build_frontend_project(project_dict: dict) -> dict:
     except (ValueError, TypeError):
         project_id_num = project_id
 
-    return {
+    payload = {
         "id": project_id_num,
         "name": project_dict.get("name", ""),
         "industry": project_dict.get("industry", ""),
@@ -75,6 +76,9 @@ def _build_frontend_project(project_dict: dict) -> dict:
         "createdAt": project_dict.get("created_at", "").isoformat() if project_dict.get("created_at") else "",
         "updatedAt": project_dict.get("updated_at", "").isoformat() if project_dict.get("updated_at") else "",
     }
+    if my_role:
+        payload["myRole"] = my_role
+    return payload
 
 
 @router.get("")
@@ -102,8 +106,8 @@ async def list_projects(
         current_user, scoped_public_tenant_id
     )
 
-    # 已登录用户：获取项目列表（按租户隔离）
-    projects = await project_service.get_projects_by_user(
+    # 已登录用户：拥有的项目 + 协作成员身份的项目（含 myRole）
+    projects_with_roles = await project_service.get_projects_for_user_with_roles(
         current_user.id, tenant_id=effective_tenant_id
     )
     active_project_id = await project_service.get_active_project(
@@ -112,11 +116,11 @@ async def list_projects(
 
     # 转换为响应格式（扁平化人设字段）
     project_list = []
-    for project in projects:
+    for project, my_role in projects_with_roles:
         is_active = (active_project_id is not None and project.id == active_project_id)
         project_response = ProjectResponse.from_orm_with_active(project, is_active=is_active)
         project_dict = project_response.model_dump()
-        frontend_project = _build_frontend_project(project_dict)
+        frontend_project = _build_frontend_project(project_dict, my_role=my_role)
         project_list.append(frontend_project)
 
     return success(
@@ -172,7 +176,10 @@ async def get_active_project_info(
         raise NotFoundException("没有激活的项目")
     
     project = await project_service.get_project_by_id(
-        active_id, user_id=current_user.id, tenant_id=effective_tenant_id
+        active_id,
+        user_id=current_user.id,
+        tenant_id=effective_tenant_id,
+        access=ProjectAccessMode.COLLABORATOR_READ,
     )
     if not project:
         raise NotFoundException("激活的项目不存在")
@@ -204,7 +211,10 @@ async def switch_project(
     
     # 验证项目是否存在且属于当前用户及租户
     project = await project_service.get_project_by_id(
-        project_id, user_id=current_user.id, tenant_id=effective_tenant_id
+        project_id,
+        user_id=current_user.id,
+        tenant_id=effective_tenant_id,
+        access=ProjectAccessMode.COLLABORATOR_READ,
     )
     if not project:
         raise NotFoundException("项目不存在或无权访问")
@@ -279,7 +289,10 @@ async def get_project(
     )
 
     project = await project_service.get_project_by_id(
-        project_id, user_id=current_user.id, tenant_id=effective_tenant_id
+        project_id,
+        user_id=current_user.id,
+        tenant_id=effective_tenant_id,
+        access=ProjectAccessMode.COLLABORATOR_READ,
     )
     if not project:
         raise NotFoundException("项目不存在或无权访问")

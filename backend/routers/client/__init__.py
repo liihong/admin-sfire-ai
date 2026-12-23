@@ -5,7 +5,7 @@ C端路由聚合（小程序 & PC官网）
 """
 from fastapi import APIRouter
 
-from . import auth, creation, projects, project_benchmark, tikhub, coze, web_auth, conversations, coin, security, permission, quick_entries, inspirations, home, article, upload, dictionary, copywriting_library, tenant
+from . import auth, creation, projects, project_benchmark, project_members, production_tasks, tikhub, coze, web_auth, conversations, coin, security, permission, quick_entries, inspirations, home, article, upload, dictionary, copywriting_library, tenant
 from .dingma import chat as dingma_chat
 from .dingma import inspirations as dingma_inspirations
 from . import tools as client_tools
@@ -24,6 +24,8 @@ client_router.include_router(web_auth.router, prefix="/auth", tags=["C端-认证
 client_router.include_router(projects.router, prefix="/projects", tags=["C端-项目管理"])
 # 项目对标抖音账号（作品列表等）
 client_router.include_router(project_benchmark.router, prefix="/projects", tags=["C端-对标账号"])
+client_router.include_router(project_members.router, prefix="/projects", tags=["C端-项目成员"])
+client_router.include_router(production_tasks.router, prefix="/projects", tags=["C端-排产任务"])
 
 # 内容生成模块：智能体列表、对话生成等
 # 注意：creation.router 中的路由（/agents, /chat, /chat/quick）直接暴露在根路径下

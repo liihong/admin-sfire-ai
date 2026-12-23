@@ -25,6 +25,13 @@ import { getDictItems, parseDictItemsToOptions } from '@/api/dict'
 import { getCoinBalance, getCoinTransactions } from '@/api/coin'
 import { switchProject, getActiveProject } from '@/api/projects'
 import { useAuth } from '@/composables/useAuth'
+import {
+  useProductionPipeline,
+  currentUserIdFromAuth,
+  type LocalPipelineTask,
+  type PipelineTeamMember,
+} from '@/composables/useProductionPipeline'
+import { inviteProjectMember, type ProjectMemberRole } from '@/api/projectMembers'
 import { useRechargeModal } from '@/composables/useRechargeModal'
 import { useCountUp } from '@/composables/useCountUp'
 import { generateChatStream } from '@/api/chat'
@@ -1619,35 +1626,17 @@ const newInspirationText = ref('')
 const inspirationSelectedTag = ref<string>('故事碎片')
 const inspirationSaving = ref(false)
 
-/** 排产看板：本地演示数据（后续可对接排产 API） */
+/** 排产看板（对接排产 API） */
 type PipelineStatus = '待拍摄' | '待剪辑' | '待发布' | '已发布'
-
-type PipelineTeamMember = { id: number; name: string; color: string }
-
-type PipelineTask = {
-  id: number
-  /** 创建日：月-日 */
-  createDate: string
-  /** 创建时刻：时:分 */
-  createTime: string
-  publishTitle: string
-  topics: string[]
-  scriptContent: string
-  /** 存储：YYYY-MM-DDTHH:mm */
-  publishAt: string
-  /** 执行人（成员 id 多选） */
-  executorIds: number[]
-  status: PipelineStatus
-}
+type PipelineTask = LocalPipelineTask
 
 const PIPELINE_STATUSES: PipelineStatus[] = ['待拍摄', '待剪辑', '待发布', '已发布']
 
-const pipelineTeamMembers: PipelineTeamMember[] = [
-  { id: 1, name: '张永惠', color: '#2563eb' },
-  { id: 2, name: '小陈', color: '#f97316' },
-  { id: 3, name: '阿强', color: '#10b981' },
-  { id: 4, name: '老武', color: '#7c3aed' },
-]
+const pipelineApi = useProductionPipeline(projectId, { defaultScope: 'all' })
+const pipelineTasks = pipelineApi.tasks
+const pipelineScope = pipelineApi.scope
+const pipelineTeamMembers = pipelineApi.members
+const pipelineTableLoading = pipelineApi.loading
 
 /** 表格「发布时间」：上行 YYYY/MM/DD（蓝色），下行 HH:mm */
 function pipelinePublishTableParts(publishAt: string): { dateSlash: string; hour: string } {
@@ -1668,41 +1657,50 @@ function parsePipelineModalSchedule(dateSlash: string, timeStr: string): string 
 }
 
 function pipelineSortedExecutorIds(ids: number[]): number[] {
-  const order = new Map(pipelineTeamMembers.map((m, i) => [m.id, i]))
+  const order = new Map(pipelineTeamMembers.value.map((m, i) => [m.id, i]))
   return [...(ids ?? [])].sort((a, b) => (order.get(a) ?? 99) - (order.get(b) ?? 99))
 }
 
 function pipelineMembersByIds(ids: number[]): PipelineTeamMember[] {
-  const map = new Map(pipelineTeamMembers.map((m) => [m.id, m]))
-  return (ids ?? []).map((id) => map.get(id)).filter(Boolean) as PipelineTeamMember[]
+  return pipelineApi.membersByIds(ids ?? [])
 }
 
-const pipelineTasks = ref<PipelineTask[]>([
-  {
-    id: 1,
-    createDate: '04-10',
-    createTime: '14:20',
-    publishTitle: '如果你还在拼体力，这局必输！',
-    topics: ['创业底层', '单亲妈妈'],
-    scriptContent:
-      '【黄金开场】\n送外卖的一天230，跑网约车300多... 我当时月薪两千，孩子在老家接不回来，那种绝望你们懂吗？\n\n【核心转折】\n直到我遇到了私房早餐这个赛道。',
-    publishAt: '2026-04-12T10:00',
-    executorIds: [1, 2],
-    status: '待拍摄',
-  },
-  {
-    id: 2,
-    createDate: '04-10',
-    createTime: '11:30',
-    publishTitle: '30秒写出爆款脚本的黑科技',
-    topics: ['AI提效', '编导工具'],
-    scriptContent:
-      '送外卖的一天230块，跑网约车300多，快递250多... 算法讨厌平庸。这款AI通过底层逻辑重构，将原本需要4小时的选题拆解缩短至30秒。',
-    publishAt: '2026-04-11T18:30',
-    executorIds: [3],
-    status: '待剪辑',
-  },
-])
+async function loadPipelineDrawerData() {
+  if (!projectId.value) return
+  try {
+    await pipelineApi.refreshAll(true)
+  } catch (e) {
+    ElMessage.error((e as Error)?.message || '排产数据加载失败')
+  }
+}
+
+const pipelineInviteOpen = ref(false)
+const pipelineInvitePhone = ref('')
+const pipelineInviteRole = ref<ProjectMemberRole>('editor')
+const pipelineInviteSubmitting = ref(false)
+
+async function submitPipelineMemberInvite() {
+  const phone = pipelineInvitePhone.value.trim()
+  if (!phone) {
+    ElMessage.warning('请输入手机号')
+    return
+  }
+  pipelineInviteSubmitting.value = true
+  try {
+    await inviteProjectMember(projectId.value, {
+      phone,
+      role: pipelineInviteRole.value,
+    })
+    ElMessage.success('已邀请')
+    pipelineInvitePhone.value = ''
+    pipelineInviteOpen.value = false
+    await pipelineApi.loadMembers(true)
+  } catch (e) {
+    ElMessage.error((e as Error)?.message || '邀请失败')
+  } finally {
+    pipelineInviteSubmitting.value = false
+  }
+}
 
 const pipelineEditingTask = ref<PipelineTask | null>(null)
 /** 弹窗内档期展示：YYYY/MM/DD 与 HH:mm（与右侧合并输入框绑定） */
@@ -1880,7 +1878,7 @@ function isPipelineExecutorSelected(memberId: number): boolean {
   return !!pipelineEditingTask.value?.executorIds.includes(memberId)
 }
 
-function confirmPipelineTaskSync() {
+async function confirmPipelineTaskSync() {
   const draft = pipelineEditingTask.value
   if (!draft) return
   const parsed = parsePipelineModalSchedule(pipelineModalDateSlash.value, pipelineModalTime.value)
@@ -1889,13 +1887,18 @@ function confirmPipelineTaskSync() {
     return
   }
   draft.publishAt = parsed
-  const i = pipelineTasks.value.findIndex((t) => t.id === draft.id)
-  if (i !== -1) {
-    pipelineTasks.value[i] = { ...draft }
+  if (!draft.executorIds?.length) {
+    ElMessage.warning('请至少指定 1 位负责人')
+    return
   }
-  pipelineEditingTask.value = null
-  pipelineShowAssigneeDropdown.value = false
-  ElMessage.success('已更新')
+  try {
+    await pipelineApi.updateTaskFull(draft)
+    pipelineEditingTask.value = null
+    pipelineShowAssigneeDropdown.value = false
+    ElMessage.success('已更新')
+  } catch (e) {
+    ElMessage.error((e as Error)?.message || '保存失败')
+  }
 }
 
 async function confirmDeletePipelineTaskById(id: number): Promise<boolean> {
@@ -1908,13 +1911,18 @@ async function confirmDeletePipelineTaskById(id: number): Promise<boolean> {
   } catch {
     return false
   }
-  pipelineTasks.value = pipelineTasks.value.filter((t) => t.id !== id)
-  if (pipelineEditingTask.value?.id === id) {
-    pipelineEditingTask.value = null
-    pipelineShowAssigneeDropdown.value = false
+  try {
+    await pipelineApi.removeTask(id)
+    if (pipelineEditingTask.value?.id === id) {
+      pipelineEditingTask.value = null
+      pipelineShowAssigneeDropdown.value = false
+    }
+    ElMessage.success('已删除')
+    return true
+  } catch (e) {
+    ElMessage.error((e as Error)?.message || '删除失败')
+    return false
   }
-  ElMessage.success('已删除')
-  return true
 }
 
 async function deletePipelineTaskRow(id: number) {
@@ -1940,9 +1948,15 @@ watch(workspaceDrawerTab, (tab) => {
     inspirationCaptureMode.value = false
     newInspirationText.value = ''
   }
-  if (tab !== 'pipeline') {
+  if (tab === 'pipeline') {
+    void loadPipelineDrawerData()
+  } else {
     pipelineEditingTask.value = null
   }
+})
+
+watch(pipelineScope, () => {
+  if (workspaceDrawerTab.value === 'pipeline') void loadPipelineDrawerData()
 })
 
 async function saveInspirationFromCapture() {
@@ -2001,9 +2015,9 @@ function copyOutputContent() {
   })
 }
 
-function pipelineNextTaskId(): number {
-  const ids = pipelineTasks.value.map((t) => t.id)
-  return ids.length ? Math.max(...ids) + 1 : 1
+async function setPipelineScope(next: 'all' | 'mine') {
+  if (pipelineScope.value === next) return
+  pipelineScope.value = next
 }
 
 /** 精炼文案生成排产标题：取首行非空，去 # 与【】前缀并截断 */
@@ -2033,27 +2047,36 @@ function formatNowForPipelineTask(): { createDate: string; createTime: string; p
 }
 
 /** 文案精炼底栏：当前 textarea 内容写入排产列表并打开排产抽屉 */
-function addRefineContentToPipeline() {
+async function addRefineContentToPipeline() {
   const script = (outputPanelContent.value ?? '').trim()
   if (!script) {
     ElMessage.warning('暂无文案可加入排产')
     return
   }
+  const selfId = currentUserIdFromAuth()
+  if (selfId == null) {
+    ElMessage.warning('请先登录')
+    return
+  }
   const { createDate, createTime, publishAt } = formatNowForPipelineTask()
   const task: PipelineTask = {
-    id: pipelineNextTaskId(),
+    id: 0,
     createDate,
     createTime,
     publishTitle: derivePipelineTitleFromRefineScript(script),
     topics: ['文案精炼'],
     scriptContent: script,
     publishAt,
-    executorIds: [1],
+    executorIds: [selfId],
     status: '待拍摄',
   }
-  pipelineTasks.value = [task, ...pipelineTasks.value]
-  openWorkspaceDrawer('pipeline')
-  ElMessage.success('添加成功')
+  try {
+    await pipelineApi.createTask(task)
+    openWorkspaceDrawer('pipeline')
+    ElMessage.success('添加成功')
+  } catch (e) {
+    ElMessage.error((e as Error)?.message || '添加失败')
+  }
 }
 
 /** 清空精炼区内容（设计稿顶栏 X，与关闭抽屉不同） */
@@ -3917,6 +3940,52 @@ onMounted(async () => {
                   <div class="hot-trends-live-pill">
                     <span class="hot-trends-live-dot" aria-hidden="true" />
                     <span class="hot-trends-live-text">Live Pipeline</span>
+                  </div>
+                  <div class="pipeline-scope-switch" role="group" aria-label="任务范围">
+                    <button
+                      type="button"
+                      class="pipeline-scope-switch-btn"
+                      :class="{ 'is-active': pipelineScope === 'all' }"
+                      @click="setPipelineScope('all')"
+                    >
+                      全部
+                    </button>
+                    <button
+                      type="button"
+                      class="pipeline-scope-switch-btn"
+                      :class="{ 'is-active': pipelineScope === 'mine' }"
+                      @click="setPipelineScope('mine')"
+                    >
+                      仅我的
+                    </button>
+                    <button
+                      type="button"
+                      class="pipeline-scope-switch-btn"
+                      @click="pipelineInviteOpen = !pipelineInviteOpen"
+                    >
+                      协作
+                    </button>
+                  </div>
+                  <div v-if="pipelineInviteOpen" class="pipeline-invite-bar">
+                    <input
+                      v-model="pipelineInvitePhone"
+                      type="tel"
+                      class="pipeline-invite-input"
+                      placeholder="成员手机号"
+                      autocomplete="off"
+                    />
+                    <select v-model="pipelineInviteRole" class="pipeline-invite-select">
+                      <option value="editor">剪辑</option>
+                      <option value="operator">运营</option>
+                    </select>
+                    <button
+                      type="button"
+                      class="pipeline-invite-submit"
+                      :disabled="pipelineInviteSubmitting"
+                      @click="submitPipelineMemberInvite"
+                    >
+                      邀请
+                    </button>
                   </div>
                 </div>
               </div>
@@ -6662,6 +6731,54 @@ onMounted(async () => {
 
 .pipeline-avatar-stack:hover .pipeline-avatar-item {
   margin-right: 4px;
+}
+
+.pipeline-scope-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 12px;
+  font-size: 12px;
+}
+.pipeline-scope-switch-btn {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.pipeline-scope-switch-btn.is-active {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+}
+
+.pipeline-invite-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+.pipeline-invite-input {
+  width: 140px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color);
+}
+.pipeline-invite-select {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.pipeline-invite-submit {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: none;
+  background: var(--el-color-primary);
+  color: #fff;
+  cursor: pointer;
 }
 
 .pipeline-status-pill {
